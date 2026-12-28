@@ -149,6 +149,7 @@ const ResetPassword = () => {
                   <Input
                     type={showPassword ? "text" : "password"}
                     placeholder="New Password"
+                    autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="h-12 pl-12 pr-12 bg-white/5 border-white/20 text-white placeholder:text-gray-400 focus:border-primary focus:ring-primary/20"
@@ -169,6 +170,7 @@ const ResetPassword = () => {
                   <Input
                     type={showConfirmPassword ? "text" : "password"}
                     placeholder="Confirm New Password"
+                    autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     className="h-12 pl-12 pr-12 bg-white/5 border-white/20 text-white placeholder:text-gray-400 focus:border-primary focus:ring-primary/20"

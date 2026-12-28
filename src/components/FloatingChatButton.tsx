@@ -1,15 +1,17 @@
 import { MessageCircle } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
-const HIDDEN_ROUTES = ['/', '/login', '/chat', '/settings', '/profile', '/credits'];
+const HIDDEN_ROUTES = ['/', '/login', '/chat', '/settings', '/profile', '/credits', '/privacy', '/terms', '/reset-password'];
 
 export default function FloatingChatButton() {
-  const pathname = window.location.pathname;
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
 
   if (HIDDEN_ROUTES.includes(pathname)) return null;
 
   return (
     <button
-      onClick={() => { window.location.href = '/chat'; }}
+      onClick={() => navigate('/chat?tab=agent')}
       className="fixed bottom-20 right-4 lg:bottom-6 lg:right-6 z-40 w-11 h-11 rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/25 flex items-center justify-center hover:scale-105 active:scale-95 transition-transform"
       aria-label="Open AI Chat"
     >

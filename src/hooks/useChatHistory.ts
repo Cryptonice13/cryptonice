@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
+import { useUserTable } from '@/hooks/useUserTable';
 import { supabase } from '@/integrations/supabase/client';
 
 interface Conversation {
@@ -17,39 +18,15 @@ interface ChatMessage {
 }
 
 export function useChatHistory(walletAddress?: string, userId?: string) {
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const { rows, invalidate: invalidateConversations, setRows: setConversations } = useUserTable('chat_conversations', userId, walletAddress);
+  const conversations = rows as Conversation[];
   const [currentConversationId, setCurrentConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   const hasIdentifier = !!(userId || walletAddress);
 
-  // Fetch all conversations
-  const fetchConversations = useCallback(async () => {
-    if (!hasIdentifier) return;
-    
-    setIsLoading(true);
-    try {
-      let query = supabase
-        .from('chat_conversations')
-        .select('*')
-        .order('updated_at', { ascending: false });
-
-      if (userId) {
-        query = query.eq('user_id', userId);
-      } else {
-        query = query.eq('wallet_address', walletAddress!);
-      }
-
-      const { data, error } = await query;
-      if (error) throw error;
-      setConversations(data || []);
-    } catch (err) {
-      console.error('Error fetching conversations:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [walletAddress, userId, hasIdentifier]);
+  const fetchConversations = invalidateConversations;
 
   // Fetch messages for a conversation
   const fetchMessages = useCallback(async (conversationId: string) => {
@@ -103,6 +80,7 @@ export function useChatHistory(walletAddress?: string, userId?: string) {
       if (error) throw error;
       
       setConversations(prev => [data, ...prev]);
+      invalidateConversations();
       setCurrentConversationId(data.id);
       setMessages([]);
       
@@ -111,7 +89,7 @@ export function useChatHistory(walletAddress?: string, userId?: string) {
       console.error('Error creating conversation:', err);
       return null;
     }
-  }, [walletAddress, userId, hasIdentifier]);
+  }, [walletAddress, userId, hasIdentifier, setConversations, invalidateConversations]);
 
   // Save message to database only (no state update)
   const saveMessageToDb = useCallback(async (role: 'user' | 'assistant', content: string, conversationId: string) => {
@@ -127,12 +105,13 @@ export function useChatHistory(walletAddress?: string, userId?: string) {
         .update({ updated_at: new Date().toISOString() })
         .eq('id', conversationId);
       
+      invalidateConversations();
       return true;
     } catch (err) {
       console.error('Error saving message:', err);
       return false;
     }
-  }, []);
+  }, [invalidateConversations]);
 
   // Add a message to a specific conversation (updates state too)
   const addMessage = useCallback(async (role: 'user' | 'assistant', content: string, conversationId?: string) => {
@@ -155,12 +134,13 @@ export function useChatHistory(walletAddress?: string, userId?: string) {
         .update({ updated_at: new Date().toISOString() })
         .eq('id', targetConversationId);
       
+      invalidateConversations();
       return data;
     } catch (err) {
       console.error('Error adding message:', err);
       return null;
     }
-  }, [currentConversationId]);
+  }, [currentConversationId, invalidateConversations]);
 
   // Update the last assistant message (for streaming)
   const updateLastAssistantMessage = useCallback(async (content: string) => {
@@ -193,6 +173,7 @@ export function useChatHistory(walletAddress?: string, userId?: string) {
       if (error) throw error;
       
       setConversations(prev => prev.filter(c => c.id !== conversationId));
+      invalidateConversations();
       
       if (currentConversationId === conversationId) {
         setCurrentConversationId(null);
@@ -201,20 +182,13 @@ export function useChatHistory(walletAddress?: string, userId?: string) {
     } catch (err) {
       console.error('Error deleting conversation:', err);
     }
-  }, [currentConversationId]);
+  }, [currentConversationId, setConversations, invalidateConversations]);
 
   // Clear current chat and start fresh
   const startNewChat = useCallback(() => {
     setCurrentConversationId(null);
     setMessages([]);
   }, []);
-
-  // Load conversations on mount
-  useEffect(() => {
-    if (hasIdentifier) {
-      fetchConversations();
-    }
-  }, [hasIdentifier, fetchConversations]);
 
   return {
     conversations,

@@ -196,17 +196,17 @@ export function MarketInsightsPanel({ assets, selectedAssetId: externalSelectedI
     <Card className="glass-card overflow-hidden">
       <Tabs defaultValue="sentiment" className="w-full">
         <div className="border-b border-border/50 px-3 pt-3">
-          <TabsList className="w-full bg-muted/50 h-9 p-0.5 overflow-x-auto flex-nowrap scrollbar-none">
-            <TabsTrigger value="sentiment" className="flex-1 min-w-[100px] text-xs gap-1.5 data-[state=active]:bg-background">
+          <TabsList className="grid w-full grid-cols-3 bg-muted/50 h-9 p-0.5 mb-3">
+            <TabsTrigger value="sentiment" className="min-w-0 px-1 text-[11px] sm:text-xs gap-1 data-[state=active]:bg-background">
               <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse hidden sm:block" />
               Sentiment
             </TabsTrigger>
-            <TabsTrigger value="technical" className="flex-1 min-w-[100px] text-xs gap-1.5 data-[state=active]:bg-background">
-              <BarChart3 className="w-3.5 h-3.5" />
+            <TabsTrigger value="technical" className="min-w-0 px-1 text-[11px] sm:text-xs gap-1 data-[state=active]:bg-background">
+              <BarChart3 className="w-3.5 h-3.5 hidden sm:block shrink-0" />
               Technical
             </TabsTrigger>
-            <TabsTrigger value="fundamental" className="flex-1 min-w-[100px] text-xs gap-1.5 data-[state=active]:bg-background">
-              <Target className="w-3.5 h-3.5" />
+            <TabsTrigger value="fundamental" className="min-w-0 px-1 text-[11px] sm:text-xs gap-1 data-[state=active]:bg-background">
+              <Target className="w-3.5 h-3.5 hidden sm:block shrink-0" />
               Fundamental
             </TabsTrigger>
           </TabsList>

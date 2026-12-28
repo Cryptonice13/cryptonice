@@ -168,6 +168,7 @@ export default function AgentRunTab({ selectedAssetId, onSelectAsset, onStrategy
 
   const runFullPipeline = useCallback(async () => {
     if (!selected) return;
+    setViewing(null);
     setError(null);
     setSteps(INITIAL);
     setWhaleSentiment(null);
@@ -219,6 +220,7 @@ export default function AgentRunTab({ selectedAssetId, onSelectAsset, onStrategy
       setPhase('done');
     } catch (e: any) {
       setError(e?.message || 'Pipeline failed');
+      setPhase('idle');
     }
   }, [selected, runAnalysis, getPrediction, getSignal, runWhales, generateStrategy, onStrategyResult]);
 
@@ -275,7 +277,7 @@ export default function AgentRunTab({ selectedAssetId, onSelectAsset, onStrategy
           </div>
           <div className="flex-1">
             <h3 className="text-sm font-semibold">Full AI Agent</h3>
-            <p className="text-[10px] text-muted-foreground">Runs analysis → predictions → strategy</p>
+            <p className="text-[10px] text-muted-foreground">Runs analysis → predictions → strategy · 13 credits</p>
           </div>
           <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
             <SheetTrigger asChild>
@@ -287,7 +289,7 @@ export default function AgentRunTab({ selectedAssetId, onSelectAsset, onStrategy
                 )}
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-full sm:max-w-md flex flex-col">
+            <SheetContent side="right" className="w-full sm:max-w-md flex flex-col" aria-describedby={undefined}>
               <SheetHeader>
                 <SheetTitle className="flex items-center gap-2 text-base">
                   <History className="w-4 h-4" /> Agent Run History
@@ -340,7 +342,8 @@ export default function AgentRunTab({ selectedAssetId, onSelectAsset, onStrategy
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-6 w-6 opacity-0 group-hover:opacity-100"
+                            className="h-6 w-6 sm:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                            aria-label="Delete run"
                             onClick={(e) => { e.stopPropagation(); deleteRun(run.id); }}
                           >
                             <Trash2 className="w-3 h-3 text-destructive" />
@@ -368,7 +371,7 @@ export default function AgentRunTab({ selectedAssetId, onSelectAsset, onStrategy
         )}
 
         <Select value={selectedAssetId || ''} onValueChange={(v) => onSelectAsset(assets.find(a => a.id === v) || null)}>
-          <SelectTrigger className="h-9 text-sm">
+          <SelectTrigger className="h-9 text-sm" aria-label="Select asset">
             <SelectValue placeholder="Select asset…" />
           </SelectTrigger>
           <SelectContent className="max-h-64">

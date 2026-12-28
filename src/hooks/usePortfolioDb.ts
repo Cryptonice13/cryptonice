@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
+import { useUserTable } from '@/hooks/useUserTable';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { CryptoAsset } from './useMarketData';
@@ -28,9 +29,8 @@ export interface PortfolioTransaction {
 }
 
 export function usePortfolioDb(walletAddress: string | undefined, userId?: string) {
-  const [portfolio, setPortfolio] = useState<PortfolioPosition[]>([]);
-  const [transactions, setTransactions] = useState<PortfolioTransaction[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { rows: portfolioRows, isLoading, invalidate: fetchPortfolio } = useUserTable('user_portfolio', userId, walletAddress);
+  const { rows: transactionRows, invalidate: fetchTransactions } = useUserTable('portfolio_transactions', userId, walletAddress);
   const { toast } = useToast();
 
   const hasIdentifier = !!(userId || walletAddress);
@@ -51,72 +51,19 @@ export function usePortfolioDb(walletAddress: string | undefined, userId?: strin
     };
   }, [userId, walletAddress]);
 
-  // Fetch portfolio positions
-  const fetchPortfolio = useCallback(async () => {
-    if (!hasIdentifier) {
-      setPortfolio([]);
-      setIsLoading(false);
-      return;
-    }
+  const portfolio = useMemo<PortfolioPosition[]>(() => portfolioRows.map(p => ({
+    ...p,
+    amount: Number(p.amount),
+    avg_buy_price: Number(p.avg_buy_price),
+  })), [portfolioRows]);
 
-    try {
-      let query = supabase
-        .from('user_portfolio')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      query = applyFilter(query);
-      const { data, error } = await query;
-
-      if (error) throw error;
-      
-      setPortfolio(data?.map(p => ({
-        ...p,
-        amount: Number(p.amount),
-        avg_buy_price: Number(p.avg_buy_price),
-      })) || []);
-    } catch (error) {
-      console.error('Error fetching portfolio:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [hasIdentifier, applyFilter]);
-
-  // Fetch transaction history
-  const fetchTransactions = useCallback(async () => {
-    if (!hasIdentifier) {
-      setTransactions([]);
-      return;
-    }
-
-    try {
-      let query = supabase
-        .from('portfolio_transactions')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(50);
-
-      query = applyFilter(query);
-      const { data, error } = await query;
-
-      if (error) throw error;
-      
-      setTransactions(data?.map(t => ({
-        ...t,
-        amount: Number(t.amount),
-        price_per_unit: Number(t.price_per_unit),
-        total_value: Number(t.total_value),
-        transaction_type: t.transaction_type as 'buy' | 'sell',
-      })) || []);
-    } catch (error) {
-      console.error('Error fetching transactions:', error);
-    }
-  }, [hasIdentifier, applyFilter]);
-
-  useEffect(() => {
-    fetchPortfolio();
-    fetchTransactions();
-  }, [fetchPortfolio, fetchTransactions]);
+  const transactions = useMemo<PortfolioTransaction[]>(() => transactionRows.map(t => ({
+    ...t,
+    amount: Number(t.amount),
+    price_per_unit: Number(t.price_per_unit),
+    total_value: Number(t.total_value),
+    transaction_type: t.transaction_type as 'buy' | 'sell',
+  })), [transactionRows]);
 
   // Add or update a position
   const addPosition = useCallback(async (

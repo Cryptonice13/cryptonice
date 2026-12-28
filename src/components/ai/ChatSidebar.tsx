@@ -54,9 +54,9 @@ export function ChatSidebar({
   return (
     <motion.div
       initial={false}
-      animate={{ width: isCollapsed ? 56 : 280 }}
+      animate={{ width: isCollapsed ? 56 : 240 }}
       transition={{ duration: 0.2 }}
-      className="h-full glass-card border-r border-border/50 flex flex-col"
+      className="h-full glass-card border-r border-border/50 flex flex-col overflow-hidden"
     >
       {/* Header */}
       <div className="p-3 border-b border-border/50 flex items-center justify-between">
@@ -74,6 +74,7 @@ export function ChatSidebar({
           variant="ghost"
           size="icon"
           onClick={onToggleCollapse}
+          aria-label={isCollapsed ? 'Expand chat history' : 'Collapse chat history'}
           className="h-8 w-8"
         >
           {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
@@ -84,6 +85,7 @@ export function ChatSidebar({
       <div className="p-3">
         <Button
           onClick={onNewChat}
+          aria-label="New chat"
           className={cn(
             "w-full button-gradient",
             isCollapsed && "px-0 justify-center"
@@ -95,7 +97,7 @@ export function ChatSidebar({
       </div>
 
       {/* Conversations List */}
-      <ScrollArea className="flex-1">
+      <ScrollArea className="flex-1 min-h-0 [&_[data-radix-scroll-area-viewport]>div]:!block">
         <div className="p-2 space-y-4">
           <AnimatePresence>
             {Object.entries(groupedConversations).map(([dateKey, convs]) => (
@@ -126,11 +128,12 @@ export function ChatSidebar({
                       <MessageSquare className="w-4 h-4 flex-shrink-0" />
                       {!isCollapsed && (
                         <>
-                          <span className="text-sm truncate flex-1">{conv.title}</span>
+                          <span className="text-sm truncate flex-1 min-w-0">{conv.title}</span>
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                            className="h-6 w-6 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                            aria-label={`Delete ${conv.title}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               onDeleteConversation(conv.id);

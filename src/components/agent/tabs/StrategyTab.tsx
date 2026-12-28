@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import StrategyForm from '@/components/strategy/StrategyForm';
 import StrategyTable from '@/components/strategy/StrategyTable';
 import StrategyDetailCard from '@/components/strategy/StrategyDetailCard';
@@ -24,22 +24,21 @@ ${r.reasoning || ''}`;
 
 export default function StrategyTab({ onResult, defaultAssetSymbol }: Props) {
   const { assets } = useMarketData();
-  const { strategies, isGenerating, isLoading, lastResult, generateStrategy, fetchStrategies, deleteStrategy } =
+  const { strategies, isGenerating, isLoading, lastResult, generateStrategy, deleteStrategy } =
     useStrategyBuilder();
-
-  useEffect(() => { fetchStrategies(); }, [fetchStrategies]);
+  const [resultSymbol, setResultSymbol] = useState(defaultAssetSymbol || 'BTC');
 
   useEffect(() => {
     if (lastResult && onResult) {
-      onResult(resultToMarkdown(defaultAssetSymbol || lastResult.strategyName, lastResult));
+      onResult(resultToMarkdown(resultSymbol, lastResult));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastResult]);
 
   return (
-    <div className="space-y-4">
-      <StrategyForm assets={assets} isGenerating={isGenerating} onGenerate={generateStrategy} />
-      {lastResult && <StrategyDetailCard result={lastResult} assetSymbol={defaultAssetSymbol || 'BTC'} />}
+    <div className="@container space-y-4">
+      <StrategyForm assets={assets} isGenerating={isGenerating} onGenerate={(params) => { setResultSymbol(params.assetSymbol); generateStrategy(params); }} />
+      {lastResult && <StrategyDetailCard result={lastResult} assetSymbol={resultSymbol} />}
       <StrategyTable strategies={strategies} isLoading={isLoading} onDelete={deleteStrategy} onSelect={() => {}} />
     </div>
   );

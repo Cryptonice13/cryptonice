@@ -1,7 +1,8 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useAccount } from 'wagmi';
+import { useUserTable } from '@/hooks/useUserTable';
 
 interface SavedPrediction {
   id: string;
@@ -43,11 +44,16 @@ interface SavedPortfolioAnalysis {
 export function useAIInsights() {
   const { user } = useAuth();
   const { address } = useAccount();
-  const [predictions, setPredictions] = useState<SavedPrediction[]>([]);
-  const [signals, setSignals] = useState<SavedSignal[]>([]);
-  const [whaleActivities, setWhaleActivities] = useState<SavedWhaleActivity[]>([]);
-  const [portfolioAnalyses, setPortfolioAnalyses] = useState<SavedPortfolioAnalysis[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [loaded, setLoaded] = useState<Record<string, boolean>>({});
+  const loadedRef = useRef<Record<string, boolean>>({});
+  const predictionsQ = useUserTable('ai_predictions', user?.id, address, !!loaded.ai_predictions);
+  const signalsQ = useUserTable('ai_signals', user?.id, address, !!loaded.ai_signals);
+  const whaleQ = useUserTable('ai_whale_activity', user?.id, address, !!loaded.ai_whale_activity);
+  const portfolioQ = useUserTable('ai_portfolio_analysis', user?.id, address, !!loaded.ai_portfolio_analysis);
+  const { invalidate: invalidatePredictions, ensure: ensurePredictions, setRows: setPredictions } = predictionsQ;
+  const { invalidate: invalidateSignals, ensure: ensureSignals, setRows: setSignals } = signalsQ;
+  const { invalidate: invalidateWhale, ensure: ensureWhale, setRows: setWhaleActivities } = whaleQ;
+  const { invalidate: invalidatePortfolio, ensure: ensurePortfolio, setRows: setPortfolioAnalyses } = portfolioQ;
 
   const savePrediction = useCallback(async (
     symbol: string, name: string, price: number, data: any
@@ -61,10 +67,11 @@ export function useAIInsights() {
         current_price: price,
         prediction_data: data,
       });
+      invalidatePredictions();
     } catch (err) {
       console.error('Failed to save prediction:', err);
     }
-  }, [user, address]);
+  }, [user, address, invalidatePredictions]);
 
   const saveSignal = useCallback(async (
     symbol: string, name: string, price: number, data: any
@@ -78,10 +85,11 @@ export function useAIInsights() {
         current_price: price,
         signal_data: data,
       });
+      invalidateSignals();
     } catch (err) {
       console.error('Failed to save signal:', err);
     }
-  }, [user, address]);
+  }, [user, address, invalidateSignals]);
 
   const saveWhaleActivity = useCallback(async (
     symbol: string, name: string, price: number, data: any
@@ -95,10 +103,11 @@ export function useAIInsights() {
         current_price: price,
         whale_data: data,
       });
+      invalidateWhale();
     } catch (err) {
       console.error('Failed to save whale activity:', err);
     }
-  }, [user, address]);
+  }, [user, address, invalidateWhale]);
 
   const savePortfolioAnalysis = useCallback(async (
     healthScore: number, riskLevel: string, diversification: string, 
@@ -114,100 +123,63 @@ export function useAIInsights() {
         portfolio_snapshot: portfolioSnapshot,
         analysis_data: analysisData,
       });
+      invalidatePortfolio();
     } catch (err) {
       console.error('Failed to save portfolio analysis:', err);
     }
-  }, [user, address]);
+  }, [user, address, invalidatePortfolio]);
 
-  const loadPredictions = useCallback(async () => {
-    setIsLoading(true);
+  const load = useCallback(async (table: string, ensure: () => Promise<unknown>, invalidate: () => Promise<void>) => {
     try {
-      const { data } = await supabase
-        .from('ai_predictions' as any)
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(50);
-      setPredictions((data as any[]) || []);
+      if (loadedRef.current[table]) await invalidate();
+      else {
+        loadedRef.current[table] = true;
+        setLoaded({ ...loadedRef.current });
+        await ensure();
+      }
     } catch (err) {
-      console.error('Failed to load predictions:', err);
-    } finally {
-      setIsLoading(false);
+      console.error(`Failed to load ${table}:`, err);
     }
   }, []);
 
-  const loadSignals = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const { data } = await supabase
-        .from('ai_signals' as any)
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(50);
-      setSignals((data as any[]) || []);
-    } catch (err) {
-      console.error('Failed to load signals:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  const loadWhaleActivities = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const { data } = await supabase
-        .from('ai_whale_activity' as any)
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(50);
-      setWhaleActivities((data as any[]) || []);
-    } catch (err) {
-      console.error('Failed to load whale activities:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  const loadPortfolioAnalyses = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const { data } = await supabase
-        .from('ai_portfolio_analysis' as any)
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(50);
-      setPortfolioAnalyses((data as any[]) || []);
-    } catch (err) {
-      console.error('Failed to load portfolio analyses:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const loadPredictions = useCallback(() => load('ai_predictions', ensurePredictions, invalidatePredictions), [load, ensurePredictions, invalidatePredictions]);
+  const loadSignals = useCallback(() => load('ai_signals', ensureSignals, invalidateSignals), [load, ensureSignals, invalidateSignals]);
+  const loadWhaleActivities = useCallback(() => load('ai_whale_activity', ensureWhale, invalidateWhale), [load, ensureWhale, invalidateWhale]);
+  const loadPortfolioAnalyses = useCallback(() => load('ai_portfolio_analysis', ensurePortfolio, invalidatePortfolio), [load, ensurePortfolio, invalidatePortfolio]);
 
   const loadAll = useCallback(async () => {
-    setIsLoading(true);
     await Promise.all([loadPredictions(), loadSignals(), loadWhaleActivities(), loadPortfolioAnalyses()]);
-    setIsLoading(false);
   }, [loadPredictions, loadSignals, loadWhaleActivities, loadPortfolioAnalyses]);
 
   const deletePrediction = useCallback(async (id: string) => {
     await supabase.from('ai_predictions' as any).delete().eq('id', id);
     setPredictions(prev => prev.filter(p => p.id !== id));
-  }, []);
+    invalidatePredictions();
+  }, [setPredictions, invalidatePredictions]);
 
   const deleteSignal = useCallback(async (id: string) => {
     await supabase.from('ai_signals' as any).delete().eq('id', id);
     setSignals(prev => prev.filter(s => s.id !== id));
-  }, []);
+    invalidateSignals();
+  }, [setSignals, invalidateSignals]);
 
   const deleteWhaleActivity = useCallback(async (id: string) => {
     await supabase.from('ai_whale_activity' as any).delete().eq('id', id);
     setWhaleActivities(prev => prev.filter(w => w.id !== id));
-  }, []);
+    invalidateWhale();
+  }, [setWhaleActivities, invalidateWhale]);
 
   const deletePortfolioAnalysis = useCallback(async (id: string) => {
     await supabase.from('ai_portfolio_analysis' as any).delete().eq('id', id);
     setPortfolioAnalyses(prev => prev.filter(p => p.id !== id));
-  }, []);
+    invalidatePortfolio();
+  }, [setPortfolioAnalyses, invalidatePortfolio]);
+
+  const predictions = predictionsQ.rows as SavedPrediction[];
+  const signals = signalsQ.rows as SavedSignal[];
+  const whaleActivities = whaleQ.rows as SavedWhaleActivity[];
+  const portfolioAnalyses = portfolioQ.rows as SavedPortfolioAnalysis[];
+  const isLoading = [predictionsQ, signalsQ, whaleQ, portfolioQ].some(q => q.isFetching);
 
   return {
     predictions, signals, whaleActivities, portfolioAnalyses, isLoading,

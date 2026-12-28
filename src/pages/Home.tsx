@@ -9,7 +9,7 @@ import AppHeader from '@/components/AppHeader';
 import { TextGenerateEffect } from '@/components/ui/text-generate-effect';
 import { MiniSparkline } from '@/components/ai/MiniSparkline';
 import { useMarketData } from '@/hooks/useMarketData';
-import cryptoaiLogo from '@/assets/cryptonice-logo.png';
+import brandLogo from '@/assets/cryptonice-logo.png';
 import {
   TrendingUp,
   ArrowRight,
@@ -30,7 +30,7 @@ import {
 import CryptoAnalystAgent from '@/components/ai/CryptoAnalystAgent';
 
 const testimonials = [
-  { name: 'Alex Chen', role: 'Crypto Trader', company: 'Independent', text: 'CryptoAI completely changed how I analyze the market. The AI insights are incredibly accurate and saved me thousands.', avatar: 'AC' },
+  { name: 'Alex Chen', role: 'Crypto Trader', company: 'Independent', text: 'CryptoNice completely changed how I analyze the market. The AI insights are incredibly accurate and saved me thousands.', avatar: 'AC' },
   { name: 'Sarah Kim', role: 'Portfolio Manager', company: 'BlockFund Capital', text: 'Smart alerts saved me from a major downturn. Best crypto intelligence tool I\'ve used in my career.', avatar: 'SK' },
   { name: 'Marcus Johnson', role: 'DeFi Investor', company: 'Yield Labs', text: 'The whale tracker alone is worth it. I can see big moves before they happen — real edge in the market.', avatar: 'MJ' },
   { name: 'Elena Rodriguez', role: 'Day Trader', company: 'TradeFlow', text: 'Real-time AI signals with actual market data? This is the future of crypto trading. Nothing else compares.', avatar: 'ER' },
@@ -534,7 +534,7 @@ const Home = () => {
                 size="lg"
                 className="bg-background text-foreground hover:bg-background/90 font-bold px-12 py-7 text-lg rounded-full shadow-2xl"
               >
-                <img src={cryptoaiLogo} alt="CryptoAI" className="w-5 h-5 rounded mr-2" />
+                <img src={brandLogo} alt="CryptoNice" className="w-5 h-5 rounded mr-2" />
                 Get Started Free
               </Button>
             </div>
@@ -548,8 +548,8 @@ const Home = () => {
               {/* Brand */}
               <div className="col-span-2 lg:col-span-1 space-y-4">
                 <div className="flex items-center gap-2.5">
-                  <img src={cryptoaiLogo} alt="CryptoAI" className="w-9 h-9 rounded-xl" />
-                  <span className="font-bold text-lg text-foreground">CryptoAI</span>
+                  <img src={brandLogo} alt="CryptoNice" className="w-9 h-9 rounded-xl" />
+                  <span className="font-bold text-lg text-foreground">CryptoNice</span>
                 </div>
                 <p className="text-sm text-muted-foreground leading-relaxed">
                   AI-powered crypto intelligence for the modern trader.
@@ -620,7 +620,7 @@ const Home = () => {
             </div>
 
             <div className="mt-12 pt-8 border-t border-border/20 flex flex-col lg:flex-row items-center justify-between gap-4">
-              <p className="text-sm text-muted-foreground">© 2026 CryptoAI. All rights reserved.</p>
+              <p className="text-sm text-muted-foreground">© 2026 CryptoNice. All rights reserved.</p>
               <p className="text-xs text-muted-foreground/60">Crypto trading involves significant risk. This is not financial advice.</p>
             </div>
           </div>

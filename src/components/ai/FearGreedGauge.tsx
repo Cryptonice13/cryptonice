@@ -1,6 +1,8 @@
-import { useState, useEffect, useMemo } from 'react';
-import { Loader2, TrendingUp, TrendingDown, Minus, ArrowUpRight, ArrowDownRight, Activity } from 'lucide-react';
+import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Loader2, RefreshCw, TrendingUp, TrendingDown, Minus, ArrowUpRight, ArrowDownRight, Activity } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { Button } from '@/components/ui/button';
 
 interface FearGreedData {
   value: number;
@@ -40,47 +42,36 @@ function getAnalysis(value: number, change: number): string {
   return 'Extreme greed signals potential market top. Exercise caution — euphoria often precedes sharp corrections.';
 }
 
-function getDayLabel(daysAgo: number): string {
-  if (daysAgo === 0) return 'Today';
-  if (daysAgo === 1) return 'Yesterday';
-  const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
-  return d.toLocaleDateString('en', { weekday: 'short' });
+const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+function entryDate(timestamp: string, daysAgo: number): Date {
+  const seconds = Number(timestamp);
+  if (seconds > 0) return new Date(seconds * 1000);
+  return new Date(Date.now() - daysAgo * 86_400_000);
+}
+
+async function fetchFearGreed(): Promise<FearGreedData> {
+  const response = await fetch('https://api.alternative.me/fng/?limit=8&format=json');
+  if (!response.ok) throw new Error('API error');
+  const json = await response.json();
+  const entries = json.data || [];
+  if (!entries.length) throw new Error('No sentiment data');
+  return {
+    value: parseInt(entries[0].value),
+    classification: entries[0].value_classification || 'Neutral',
+    timestamp: entries[0].timestamp || '',
+    history: entries.map((e: any) => ({ value: parseInt(e.value), timestamp: e.timestamp })),
+  };
 }
 
 export function FearGreedGauge() {
-  const [data, setData] = useState<FearGreedData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchFearGreed = async () => {
-      try {
-        const response = await fetch('https://api.alternative.me/fng/?limit=8&format=json');
-        if (!response.ok) throw new Error('API error');
-        const json = await response.json();
-        const entries = json.data || [];
-        
-        setData({
-          value: parseInt(entries[0]?.value || '50'),
-          classification: entries[0]?.value_classification || 'Neutral',
-          timestamp: entries[0]?.timestamp || '',
-          history: entries.map((e: any) => ({
-            value: parseInt(e.value),
-            timestamp: e.timestamp,
-          })),
-        });
-      } catch (err) {
-        console.error('Fear & Greed fetch failed:', err);
-        setData({ value: 50, classification: 'Neutral', timestamp: '', history: [] });
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchFearGreed();
-    const interval = setInterval(fetchFearGreed, 300000);
-    return () => clearInterval(interval);
-  }, []);
+  const { data, isLoading, isFetching, refetch } = useQuery({
+    queryKey: ['fear-greed'],
+    queryFn: fetchFearGreed,
+    staleTime: 300_000,
+    refetchInterval: 300_000,
+    retry: false,
+  });
 
   const analytics = useMemo(() => {
     if (!data || data.history.length < 2) return null;
@@ -103,18 +94,28 @@ export function FearGreedGauge() {
     );
   }
 
-  if (!data) return null;
+  if (!data) {
+    return (
+      <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+        <p className="text-sm text-muted-foreground">Market sentiment is unavailable right now.</p>
+        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+          <RefreshCw className={`mr-2 h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} /> Try again
+        </Button>
+      </div>
+    );
+  }
+
+  const week = data.history.slice(0, 7).reverse();
 
   const gaugeColor = getGaugeColor(data.value);
   const label = getLabel(data.value);
-  const angle = (data.value / 100) * 180 - 90;
-  const maxVal = Math.max(...(data.history.length > 0 ? data.history.map(h => h.value) : [50]));
-  const minVal = Math.min(...(data.history.length > 0 ? data.history.map(h => h.value) : [50]));
+  const maxVal = Math.max(...week.map(h => h.value));
+  const minVal = Math.min(...week.map(h => h.value));
   const range = Math.max(maxVal - minVal, 1);
 
   return (
-    <div className="overflow-hidden p-4 sm:p-5">
-      <div className="mb-5 flex items-start justify-between gap-3">
+    <div className="@container overflow-hidden p-3 sm:p-4">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase text-muted-foreground">
             <Activity className="h-3 w-3 text-primary" /> Live market mood
@@ -130,7 +131,7 @@ export function FearGreedGauge() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(150px,0.8fr)_minmax(190px,1.2fr)]">
+      <div className="grid grid-cols-1 gap-3 @[640px]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
         <div className="flex flex-col items-center justify-center rounded-lg border border-border/60 bg-muted/20 px-4 py-5">
           <div className="relative h-[126px] w-full max-w-[238px]">
             <svg viewBox="0 0 220 126" className="h-full w-full overflow-visible font-mono" aria-label={`Market sentiment score ${data.value} out of 100`} role="img">
@@ -162,21 +163,21 @@ export function FearGreedGauge() {
               <motion.line
                 x1="110"
                 y1="104"
-                x2="110"
-                y2="39"
                 stroke="hsl(var(--foreground))"
                 strokeWidth="3"
                 strokeLinecap="round"
-                initial={{ rotate: -90 }}
-                animate={{ rotate: angle }}
-                transition={{ type: 'spring', stiffness: 60, damping: 15 }}
-                style={{ transformOrigin: '110px 104px' }}
+                initial={{ x2: 45, y2: 104 }}
+                animate={{
+                  x2: 110 + 65 * Math.cos(Math.PI + (data.value / 100) * Math.PI),
+                  y2: 104 + 65 * Math.sin(Math.PI + (data.value / 100) * Math.PI),
+                }}
+                transition={{ duration: 0.8, ease: 'easeOut' }}
               />
               <circle cx="110" cy="104" r="8" fill={gaugeColor} />
               <circle cx="110" cy="104" r="3" fill="hsl(var(--background))" />
               <text x="18" y="124" fontSize="9" fill="hsl(var(--muted-foreground))" fontWeight="600">0</text>
               <text x="188" y="124" fontSize="9" fill="hsl(var(--muted-foreground))" fontWeight="600">100</text>
-              <text x="110" y="20" textAnchor="middle" fontSize="8" fill="hsl(var(--muted-foreground))" fontWeight="600">50</text>
+              <text x="110" y="6" textAnchor="middle" fontSize="8" fill="hsl(var(--muted-foreground))" fontWeight="600">50</text>
             </svg>
           </div>
           <div className="-mt-1 flex items-baseline gap-1.5 font-mono">
@@ -185,7 +186,7 @@ export function FearGreedGauge() {
           </div>
           <p className="mt-1 font-mono text-[10px] uppercase text-muted-foreground">Fear <span className="mx-1.5 text-border">•</span> Neutral <span className="mx-1.5 text-border">•</span> Greed</p>
           {analytics && (
-            <div className="mt-2 flex items-center gap-3">
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
               <span className={`flex items-center gap-0.5 text-[11px] font-medium ${getChangeClass(analytics.dailyChange)}`}>
                 {analytics.dailyChange >= 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
                 {analytics.dailyChange >= 0 ? '+' : ''}{analytics.dailyChange} 24h
@@ -198,29 +199,31 @@ export function FearGreedGauge() {
           )}
         </div>
 
-        <div className="rounded-lg border border-border/60 bg-muted/20 p-3.5">
-          {data.history.length > 1 && (
+        <div className="min-w-0 rounded-lg border border-border/60 bg-muted/20 p-3.5">
+          {week.length > 1 && (
             <div>
-              <div className="mb-2 flex items-center justify-between">
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <p className="text-xs font-medium">7-day momentum</p>
-                <span className="text-[10px] text-muted-foreground">Oldest → Today</span>
+                <span className="whitespace-nowrap text-[10px] text-muted-foreground">Oldest → Today</span>
               </div>
-              <div className="flex h-[72px] items-end gap-1.5">
-                {data.history.slice().reverse().map((h, i) => {
-                  const barHeight = ((h.value - minVal) / range) * 48 + 16;
-                  const barColor = getGaugeColor(h.value);
-                  const isToday = i === data.history.length - 1;
+              <div className="grid grid-cols-7 gap-1.5">
+                {week.map((h, i) => {
+                  const barHeight = ((h.value - minVal) / range) * 44 + 12;
+                  const isToday = i === week.length - 1;
+                  const date = entryDate(h.timestamp, week.length - 1 - i);
                   return (
-                    <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${getDayLabel(data.history.length - 1 - i)}: ${h.value}`}>
-                      <motion.div
-                        className="w-full rounded-sm"
-                        style={{ backgroundColor: barColor, opacity: isToday ? 1 : 0.48 }}
-                        initial={{ height: 0 }}
-                        animate={{ height: barHeight }}
-                        transition={{ delay: i * 0.05, type: 'spring', stiffness: 100 }}
-                      />
-                      <span className="text-[9px] leading-none text-muted-foreground">
-                        {getDayLabel(data.history.length - 1 - i).slice(0, 2)}
+                    <div key={h.timestamp || i} className="flex min-w-0 flex-col items-center gap-1.5" title={`${date.toLocaleDateString('en', { weekday: 'long', timeZone: 'UTC' })}: ${h.value}`}>
+                      <div className="flex h-14 w-full items-end">
+                        <motion.div
+                          className="w-full rounded-sm"
+                          style={{ backgroundColor: getGaugeColor(h.value), opacity: isToday ? 1 : 0.48 }}
+                          initial={{ height: 0 }}
+                          animate={{ height: barHeight }}
+                          transition={{ delay: i * 0.05, type: 'spring', stiffness: 100 }}
+                        />
+                      </div>
+                      <span className={`text-[10px] leading-none ${isToday ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}>
+                        {WEEKDAYS[date.getUTCDay()]}
                       </span>
                     </div>
                   );
