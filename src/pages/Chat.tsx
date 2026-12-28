@@ -1,16 +1,10 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAccount } from 'wagmi';
-import { History, Plus, PanelRight, LineChart, Cpu, Trophy, Radio, X } from 'lucide-react';
+import { Plus, PanelRight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { ChatInterface } from '@/components/ai/ChatInterface';
 import { ChatSidebar } from '@/components/ai/ChatSidebar';
@@ -19,28 +13,51 @@ import { useChatHistory } from '@/hooks/useChatHistory';
 import { useAuth } from '@/hooks/useAuth';
 import { useMarketData, type CryptoAsset } from '@/hooks/useMarketData';
 import { usePortfolioDb } from '@/hooks/usePortfolioDb';
-import { supabase } from '@/integrations/supabase/client';
+import { useUserTable } from '@/hooks/useUserTable';
 import AppHeader from '@/components/AppHeader';
 import MobileBottomNav from '@/components/MobileBottomNav';
 
-const VALID_TABS = ['agent', 'markets', 'strategy'] as const;
+const VALID_TABS = ['agent', 'markets', 'strategy'];
+const DESKTOP_QUERY = '(min-width: 1024px)';
+
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
+  useEffect(() => {
+    const mql = window.matchMedia(DESKTOP_QUERY);
+    const onChange = () => setIsDesktop(mql.matches);
+    onChange();
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+  return isDesktop;
+}
 
 export default function Chat() {
   const { user } = useAuth();
   const { address } = useAccount();
+  const userId = user?.id;
+  const isDesktop = useIsDesktop();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = (VALID_TABS as readonly string[]).includes(searchParams.get('tab') || '')
-    ? (searchParams.get('tab') as string)
-    : 'agent';
-  const [workspaceTab, setWorkspaceTab] = useState<string>(initialTab);
+  const tabParam = searchParams.get('tab') || '';
+  const workspaceTab = VALID_TABS.includes(tabParam) ? tabParam : 'agent';
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(true);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
-  const [mobileWorkspaceOpen, setMobileWorkspaceOpen] = useState(false);
+  // Deep links to a workspace tab open the workspace sheet on small screens.
+  const [mobileWorkspaceOpen, setMobileWorkspaceOpen] = useState(
+    () => !window.matchMedia(DESKTOP_QUERY).matches && (tabParam === 'markets' || tabParam === 'strategy'),
+  );
   const [selectedAsset, setSelectedAsset] = useState<CryptoAsset | null>(null);
 
   const { assets } = useMarketData();
-  const { portfolio } = usePortfolioDb(address, user?.id);
+  const { portfolio, transactions } = usePortfolioDb(address, userId);
+  const { rows: watchlist } = useUserTable('user_watchlist', userId, address);
+  const { rows: strategies } = useUserTable('strategies', userId, address);
+  const { rows: alertHistory } = useUserTable('alert_history', userId, address);
+  const { rows: aiPredictions } = useUserTable('ai_predictions', userId, address);
+  const { rows: aiSignals } = useUserTable('ai_signals', userId, address);
+  const { rows: whaleActivity } = useUserTable('ai_whale_activity', userId, address);
+  const { rows: portfolioAnalysis } = useUserTable('ai_portfolio_analysis', userId, address);
 
   const {
     conversations,
@@ -52,15 +69,19 @@ export default function Chat() {
     deleteConversation,
     startNewChat,
     setMessages,
-  } = useChatHistory(address, user?.id);
+  } = useChatHistory(address, userId);
 
-  // Sync tab to URL
+  const setWorkspaceTab = useCallback((tab: string) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', tab);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
   useEffect(() => {
-    const sp = new URLSearchParams(searchParams);
-    sp.set('tab', workspaceTab);
-    setSearchParams(sp, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceTab]);
+    if (tabParam !== workspaceTab) setWorkspaceTab(workspaceTab);
+  }, [tabParam, workspaceTab, setWorkspaceTab]);
 
   // Allow mobile bottom nav (or any global control) to open the workspace sheet
   useEffect(() => {
@@ -69,52 +90,29 @@ export default function Chat() {
     return () => window.removeEventListener('open-agent-workspace', handler);
   }, []);
 
-
-  // Build rich context from all DB tables for accurate AI analysis
-  const [dbContext, setDbContext] = useState<any>(null);
-
-  useEffect(() => {
-    const fetchAllContext = async () => {
-      if (!user?.id && !address) return;
-      const col = user?.id ? 'user_id' : 'wallet_address';
-      const val = user?.id || address!;
-
-      const [watchlistRes, strategiesRes, alertHistoryRes, predictionsRes, signalsRes, whaleRes, portfolioAnalysisRes, transactionsRes] = await Promise.all([
-        supabase.from('user_watchlist').select('*').eq(col, val).limit(50),
-        supabase.from('strategies').select('*').eq(col, val).limit(20),
-        supabase.from('alert_history').select('*').eq(col, val).order('triggered_at', { ascending: false }).limit(20),
-        supabase.from('ai_predictions').select('*').eq(col, val).order('created_at', { ascending: false }).limit(10),
-        supabase.from('ai_signals').select('*').eq(col, val).order('created_at', { ascending: false }).limit(10),
-        supabase.from('ai_whale_activity').select('*').eq(col, val).order('created_at', { ascending: false }).limit(10),
-        supabase.from('ai_portfolio_analysis').select('*').eq(col, val).order('created_at', { ascending: false }).limit(5),
-        supabase.from('portfolio_transactions').select('*').eq(col, val).order('created_at', { ascending: false }).limit(30),
-      ]);
-
-      setDbContext({
-        portfolio: portfolio || [],
-        watchlist: watchlistRes.data || [],
-        strategies: strategiesRes.data || [],
-        alertHistory: alertHistoryRes.data || [],
-        aiPredictions: predictionsRes.data || [],
-        aiSignals: signalsRes.data || [],
-        whaleActivity: whaleRes.data || [],
-        portfolioAnalysis: portfolioAnalysisRes.data || [],
-        transactions: transactionsRes.data || [],
-        marketData: assets.slice(0, 20).map((a) => ({
-          symbol: a.symbol,
-          name: a.name,
-          price: a.price,
-          change24h: a.priceChange24h,
-          marketCap: a.marketCap,
-        })),
-      });
-    };
-    fetchAllContext();
-  }, [user?.id, address, portfolio, assets]);
-
-  const enrichedContext = useMemo(
-    () => ({
-      ...(dbContext || {}),
+  const enrichedContext = useMemo(() => {
+    const priceById = new Map(assets.map((a) => [a.id, a.price]));
+    return {
+      portfolio: portfolio.map((p) => ({
+        ...p,
+        symbol: p.asset_symbol,
+        price: priceById.get(p.asset_id) ?? p.avg_buy_price,
+      })),
+      watchlist: watchlist.slice(0, 50),
+      strategies: strategies.slice(0, 20),
+      alertHistory: alertHistory.slice(0, 20),
+      aiPredictions: aiPredictions.slice(0, 10),
+      aiSignals: aiSignals.slice(0, 10),
+      whaleActivity: whaleActivity.slice(0, 10),
+      portfolioAnalysis: portfolioAnalysis.slice(0, 5),
+      transactions: transactions.slice(0, 30),
+      marketData: assets.slice(0, 20).map((a) => ({
+        symbol: a.symbol,
+        name: a.name,
+        price: a.price,
+        change24h: a.priceChange24h,
+        marketCap: a.marketCap,
+      })),
       activeAsset: selectedAsset
         ? {
             id: selectedAsset.id,
@@ -124,9 +122,8 @@ export default function Chat() {
             change24h: selectedAsset.priceChange24h,
           }
         : null,
-    }),
-    [dbContext, selectedAsset],
-  );
+    };
+  }, [assets, portfolio, transactions, watchlist, strategies, alertHistory, aiPredictions, aiSignals, whaleActivity, portfolioAnalysis, selectedAsset]);
 
   const handleNewChat = () => { startNewChat(); setMobileHistoryOpen(false); };
   const handleSelectConversation = (id: string) => { fetchMessages(id); setMobileHistoryOpen(false); };
@@ -137,30 +134,40 @@ export default function Chat() {
   // Inject strategy results into chat as assistant message
   const handleStrategyResult = async (markdown: string) => {
     setMobileWorkspaceOpen(false);
-    setMessages((prev: any[]) => [...prev, { role: 'assistant', content: markdown }]);
     let convId = currentConversationId;
     if (!convId) {
       const conv = await createConversation('Strategy result');
       if (conv) convId = conv.id;
     }
+    setMessages((prev: any[]) => [...prev, { role: 'assistant', content: markdown }]);
     if (convId) await saveMessageToDb('assistant', markdown, convId);
   };
+
+  const workspace = (
+    <AgentWorkspace
+      tab={workspaceTab}
+      onTabChange={setWorkspaceTab}
+      selectedAssetId={selectedAsset?.id || null}
+      onSelectAsset={setSelectedAsset}
+      onStrategyResult={handleStrategyResult}
+    />
+  );
 
   const headerRight = (
     <>
       {/* Mobile history sheet (opened from ChatInterface header) */}
       <Sheet open={mobileHistoryOpen} onOpenChange={setMobileHistoryOpen}>
-        <SheetContent side="left" className="w-[85%] max-w-sm p-0">
-          <SheetHeader className="p-4 border-b border-border/50">
+        <SheetContent side="left" className="w-[85%] max-w-sm p-0 flex flex-col" aria-describedby={undefined}>
+          <SheetHeader className="p-4 border-b border-border/50 text-left">
             <SheetTitle>Chat History</SheetTitle>
           </SheetHeader>
-          <div className="p-3">
+          <div className="px-3">
             <Button onClick={handleNewChat} className="w-full button-gradient">
               <Plus className="w-4 h-4 mr-2" />
               New Chat
             </Button>
           </div>
-          <ScrollArea className="h-[calc(100vh-140px)]">
+          <ScrollArea className="flex-1 min-h-0 [&_[data-radix-scroll-area-viewport]>div]:!block">
             <div className="p-3 space-y-2">
               {conversations.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground text-sm">
@@ -187,23 +194,17 @@ export default function Chat() {
         </SheetContent>
       </Sheet>
 
-      {/* Mobile workspace sheet (opened from bottom nav center button) */}
-      <Sheet open={mobileWorkspaceOpen} onOpenChange={setMobileWorkspaceOpen}>
-        <SheetContent side="bottom" className="h-[88dvh] sm:h-full sm:max-w-[480px] p-0 flex flex-col rounded-t-2xl lg:hidden">
-          <SheetHeader className="px-4 py-3 border-b border-border/50 text-left">
-            <SheetTitle className="text-base">Agent Workspace</SheetTitle>
-          </SheetHeader>
-          <div className="flex-1 min-h-0 overflow-hidden">
-            <AgentWorkspace
-              tab={workspaceTab}
-              onTabChange={setWorkspaceTab}
-              selectedAssetId={selectedAsset?.id || null}
-              onSelectAsset={setSelectedAsset}
-              onStrategyResult={handleStrategyResult}
-            />
-          </div>
-        </SheetContent>
-      </Sheet>
+      {/* Mobile workspace sheet */}
+      {!isDesktop && (
+        <Sheet open={mobileWorkspaceOpen} onOpenChange={setMobileWorkspaceOpen}>
+          <SheetContent side="bottom" className="h-[90dvh] gap-0 p-0 flex flex-col rounded-t-2xl" aria-describedby={undefined}>
+            <SheetHeader className="px-4 py-3 border-b border-border/50 text-left">
+              <SheetTitle className="text-base">Agent Workspace</SheetTitle>
+            </SheetHeader>
+            <div className="flex-1 min-h-0 overflow-hidden">{workspace}</div>
+          </SheetContent>
+        </Sheet>
+      )}
 
       {/* Desktop workspace toggle */}
       <Button
@@ -212,31 +213,33 @@ export default function Chat() {
         className="hidden lg:inline-flex h-8 w-8"
         onClick={() => setWorkspaceOpen((v) => !v)}
         title={workspaceOpen ? 'Hide workspace' : 'Show workspace'}
+        aria-label={workspaceOpen ? 'Hide workspace' : 'Show workspace'}
       >
         <PanelRight className="w-4 h-4" />
       </Button>
     </>
   );
 
-
   return (
     <div className="h-[100dvh] bg-background flex flex-col overflow-hidden">
       <AppHeader rightContent={headerRight} />
 
-      <main className="flex-1 min-h-0 flex flex-col pt-12 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
+      <main className="flex-1 min-h-0 flex flex-col pt-[calc(3rem+1px+env(safe-area-inset-top))] pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
         <div className="flex-1 min-h-0 flex">
           {/* Left: Conversations */}
-          <div className="hidden lg:block h-full">
-            <ChatSidebar
-              conversations={conversations}
-              currentConversationId={currentConversationId}
-              onSelectConversation={handleSelectConversation}
-              onNewChat={handleNewChat}
-              onDeleteConversation={deleteConversation}
-              isCollapsed={sidebarCollapsed}
-              onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
-            />
-          </div>
+          {isDesktop && (
+            <div className="h-full shrink-0">
+              <ChatSidebar
+                conversations={conversations}
+                currentConversationId={currentConversationId}
+                onSelectConversation={handleSelectConversation}
+                onNewChat={handleNewChat}
+                onDeleteConversation={deleteConversation}
+                isCollapsed={sidebarCollapsed}
+                onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+              />
+            </div>
+          )}
 
           {/* Center: Chat */}
           <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
@@ -246,7 +249,7 @@ export default function Chat() {
                   <img src={selectedAsset.logo} alt="" className="w-3.5 h-3.5 rounded-full" />
                   Context: {selectedAsset.symbol}
                 </Badge>
-                <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => setSelectedAsset(null)}>
+                <Button variant="ghost" size="icon" className="h-5 w-5" onClick={() => setSelectedAsset(null)} aria-label="Clear asset context">
                   <X className="w-3 h-3" />
                 </Button>
                 <span className="hidden sm:inline text-[10px] text-muted-foreground ml-auto">
@@ -270,15 +273,9 @@ export default function Chat() {
           </div>
 
           {/* Right: Agent Workspace (desktop) */}
-          {workspaceOpen && (
-            <aside className="hidden lg:flex flex-col w-[420px] xl:w-[480px] h-full border-l border-border/50 bg-background">
-              <AgentWorkspace
-                tab={workspaceTab}
-                onTabChange={setWorkspaceTab}
-                selectedAssetId={selectedAsset?.id || null}
-                onSelectAsset={setSelectedAsset}
-                onStrategyResult={handleStrategyResult}
-              />
+          {isDesktop && workspaceOpen && (
+            <aside className="flex flex-col shrink-0 w-[clamp(400px,40vw,640px)] h-full border-l border-border/50 bg-background">
+              {workspace}
             </aside>
           )}
         </div>

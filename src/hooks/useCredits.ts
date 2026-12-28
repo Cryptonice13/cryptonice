@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryClient as appQueryClient } from '@/lib/queryClient';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useAccount } from 'wagmi';
@@ -13,56 +15,71 @@ const PLANS = {
 const COUPON_CODE = 'CryptoAI';
 const COUPON_BONUS = 0.2; // 20% bonus credits
 
+const CREDITS_KEY = 'credits';
+
+// One listener for the whole app so several consumers share a single refresh.
+if (typeof window !== 'undefined') {
+  window.addEventListener('credits-updated', () => {
+    appQueryClient.invalidateQueries({ queryKey: [CREDITS_KEY] });
+  });
+}
+
+async function loadBalance(userId?: string, walletAddr?: string): Promise<number> {
+  // Ensure account exists (idempotent) and get the current balance
+  const { data: ensured, error: ensureErr } = await (supabase as any).rpc('ensure_credits_account', {
+    _user_id: userId ?? null,
+    _wallet: userId ? null : walletAddr,
+  });
+  if (ensureErr) {
+    console.error('ensure_credits_account error:', ensureErr);
+  }
+
+  // Try daily login bonus (RPC is idempotent per UTC day)
+  const { data: claimed } = await (supabase as any).rpc('claim_daily_bonus', {
+    _user_id: userId ?? null,
+    _wallet: userId ? null : walletAddr,
+  });
+
+  const finalBalance = typeof claimed === 'number' && claimed >= 0
+    ? claimed
+    : (typeof ensured === 'number' ? ensured : null);
+
+  if (finalBalance !== null) return finalBalance;
+
+  // Fallback: read directly (SELECT still allowed by RLS)
+  let q = supabase.from('user_credits' as any).select('balance').limit(1);
+  if (userId) q = q.eq('user_id', userId);
+  else q = q.eq('wallet_address', walletAddr);
+  const { data } = await q;
+  const rows = data as any[];
+  return rows?.[0]?.balance ?? 0;
+}
+
 export function useCredits() {
-  const [balance, setBalance] = useState<number | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const { user } = useAuth();
   const { address } = useAccount();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const userId = user?.id;
   const walletAddr = address;
+  const owner = userId ?? walletAddr ?? null;
+
+  const { data, isLoading, refetch } = useQuery({
+    queryKey: [CREDITS_KEY, owner],
+    queryFn: () => loadBalance(userId, walletAddr),
+    enabled: !!owner,
+    retry: false,
+  });
+  const balance = data ?? null;
+
+  const setBalance = useCallback((value: number) => {
+    queryClient.setQueryData([CREDITS_KEY, owner], value);
+  }, [queryClient, owner]);
 
   const fetchBalance = useCallback(async () => {
-    if (!userId && !walletAddr) { setBalance(null); setIsLoading(false); return; }
-
-    try {
-      // Ensure account exists (idempotent) and get the current balance
-      const { data: ensured, error: ensureErr } = await (supabase as any).rpc('ensure_credits_account', {
-        _user_id: userId ?? null,
-        _wallet: userId ? null : walletAddr,
-      });
-      if (ensureErr) {
-        console.error('ensure_credits_account error:', ensureErr);
-      }
-
-      // Try daily login bonus (RPC is idempotent per UTC day)
-      const { data: claimed } = await (supabase as any).rpc('claim_daily_bonus', {
-        _user_id: userId ?? null,
-        _wallet: userId ? null : walletAddr,
-      });
-
-      const finalBalance = typeof claimed === 'number' && claimed >= 0
-        ? claimed
-        : (typeof ensured === 'number' ? ensured : null);
-
-      if (finalBalance !== null) {
-        setBalance(finalBalance);
-      } else {
-        // Fallback: read directly (SELECT still allowed by RLS)
-        let q = supabase.from('user_credits' as any).select('balance').limit(1);
-        if (userId) q = q.eq('user_id', userId);
-        else q = q.eq('wallet_address', walletAddr);
-        const { data } = await q;
-        const rows = data as any[];
-        setBalance(rows?.[0]?.balance ?? 0);
-      }
-    } catch (err) {
-      console.error('Error fetching credits:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [userId, walletAddr]);
+    if (owner) await refetch();
+  }, [owner, refetch]);
 
   const deductCredits = useCallback(async (amount: number, description: string): Promise<boolean> => {
     if (!userId && !walletAddr) return false;
@@ -94,7 +111,7 @@ export function useCredits() {
     }
     setBalance(newBalance);
     return true;
-  }, [userId, walletAddr, toast]);
+  }, [userId, walletAddr, toast, setBalance]);
 
   const purchaseCredits = useCallback(async (plan: keyof typeof PLANS, couponCode?: string) => {
     if (!userId && !walletAddr) return false;
@@ -129,18 +146,7 @@ export function useCredits() {
     });
 
     return true;
-  }, [userId, walletAddr, toast]);
-
-  useEffect(() => {
-    fetchBalance();
-  }, [fetchBalance]);
-
-  // Listen for credit deductions from standalone helpers
-  useEffect(() => {
-    const handler = () => fetchBalance();
-    window.addEventListener('credits-updated', handler);
-    return () => window.removeEventListener('credits-updated', handler);
-  }, [fetchBalance]);
+  }, [userId, walletAddr, toast, setBalance]);
 
   return {
     balance,

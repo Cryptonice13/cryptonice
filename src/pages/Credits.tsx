@@ -14,13 +14,14 @@ import { PaymentDialog } from '@/components/credits/PaymentDialog';
 import { Zap, ArrowLeft, History, CreditCard, Sparkles, Loader2 } from 'lucide-react';
 
 const CREDIT_COSTS = [
-  { feature: 'AI Chat Message', cost: 1 },
+  { feature: 'AI Agent Chat Message', cost: 3 },
   { feature: 'Portfolio Analysis', cost: 3 },
-  { feature: 'Market Prediction', cost: 3 },
+  { feature: 'Market Prediction', cost: 2 },
   { feature: 'Trading Signal', cost: 2 },
-  { feature: 'Technical/Fundamental Analysis', cost: 5 },
-  { feature: 'Crypto Analyst Query', cost: 2 },
+  { feature: 'Technical/Fundamental Analysis', cost: 2 },
+  { feature: 'Strategy Generation', cost: 3 },
   { feature: 'Whale Activity', cost: 2 },
+  { feature: 'Derivatives Strategy', cost: 5 },
 ];
 
 const PLANS = [
@@ -42,6 +43,7 @@ const Credits = () => {
   useEffect(() => {
     const loadTransactions = async () => {
       if (!user?.id && !address) { setLoadingTx(false); return; }
+      if (isLoading) return;
       
       let query = supabase.from('credit_transactions' as any)
         .select('*')
@@ -56,7 +58,7 @@ const Credits = () => {
       setLoadingTx(false);
     };
     loadTransactions();
-  }, [user, address, balance]);
+  }, [user?.id, address, balance, isLoading]);
 
   const handlePurchase = (plan: typeof PLANS[number]) => {
     setPaymentPlan(plan);

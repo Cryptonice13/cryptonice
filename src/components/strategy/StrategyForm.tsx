@@ -58,18 +58,18 @@ export default function StrategyForm({ assets, isGenerating, onGenerate }: Strat
 
   return (
     <Card className="border-border/50 bg-card/80 backdrop-blur-sm">
-      <CardHeader className="pb-4">
+      <CardHeader className="p-4 pb-3">
         <CardTitle className="flex items-center gap-2 text-lg">
           <Cpu className="w-5 h-5 text-primary" />
           Configure Strategy
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-2">
+      <CardContent className="@container space-y-4 px-4 pb-4">
+        <div className="grid grid-cols-1 @[380px]:grid-cols-2 gap-4">
+          <div className="min-w-0 space-y-2">
             <Label>Asset</Label>
             <Select value={assetId} onValueChange={setAssetId}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate"><SelectValue placeholder="Loading…" /></SelectTrigger>
               <SelectContent className="max-h-60">
                 {assets.slice(0, 30).map(a => (
                   <SelectItem key={a.id} value={a.id}>
@@ -88,10 +88,10 @@ export default function StrategyForm({ assets, isGenerating, onGenerate }: Strat
             )}
           </div>
 
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <Label>Strategy Type</Label>
             <Select value={strategyType} onValueChange={setStrategyType}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate"><SelectValue placeholder="Loading…" /></SelectTrigger>
               <SelectContent>
                 {STRATEGY_TYPES.map(t => (
                   <SelectItem key={t.value} value={t.value}>
@@ -108,11 +108,11 @@ export default function StrategyForm({ assets, isGenerating, onGenerate }: Strat
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-2">
+        <div className="grid grid-cols-1 @[380px]:grid-cols-2 gap-4">
+          <div className="min-w-0 space-y-2">
             <Label>Timeframe</Label>
             <Select value={timeframe} onValueChange={setTimeframe}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger className="[&>span]:truncate"><SelectValue placeholder="Loading…" /></SelectTrigger>
               <SelectContent>
                 {TIMEFRAMES.map(t => (
                   <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
@@ -121,7 +121,7 @@ export default function StrategyForm({ assets, isGenerating, onGenerate }: Strat
             </Select>
           </div>
 
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <Label>Investment Amount ($)</Label>
             <Input
               type="number"

@@ -1,4 +1,4 @@
-import { AreaChart, Area, ResponsiveContainer } from 'recharts';
+import { useId } from 'react';
 
 interface MiniSparklineProps {
   data: number[];
@@ -8,31 +8,29 @@ interface MiniSparklineProps {
 }
 
 export function MiniSparkline({ data, positive, width = 80, height = 28 }: MiniSparklineProps) {
-  if (!data || data.length === 0) return null;
+  const gradientId = `spark-${useId().replace(/:/g, '')}`;
+  if (!data || data.length < 2) return null;
 
-  const chartData = data.map((value, i) => ({ v: value, i }));
+  const min = Math.min(...data);
+  const range = Math.max(...data) - min || 1;
+  const pad = 2;
+  const points = data.map((v, i) => {
+    const x = (i / (data.length - 1)) * width;
+    const y = pad + (1 - (v - min) / range) * (height - pad * 2);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
   const color = positive ? 'hsl(160, 84%, 45%)' : 'hsl(0, 84%, 60%)';
 
   return (
-    <div style={{ width, height }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={chartData} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
-          <defs>
-            <linearGradient id={`spark-${positive ? 'up' : 'down'}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity={0.3} />
-              <stop offset="100%" stopColor={color} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <Area
-            type="monotone"
-            dataKey="v"
-            stroke={color}
-            strokeWidth={1.5}
-            fill={`url(#spark-${positive ? 'up' : 'down'})`}
-            isAnimationActive={false}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" className="block">
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity={0.3} />
+          <stop offset="100%" stopColor={color} stopOpacity={0} />
+        </linearGradient>
+      </defs>
+      <polygon points={`0,${height} ${points.join(' ')} ${width},${height}`} fill={`url(#${gradientId})`} />
+      <polyline points={points.join(' ')} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" />
+    </svg>
   );
 }

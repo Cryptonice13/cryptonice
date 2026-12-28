@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, ReactNode } from 'react
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { queryClient } from '@/lib/queryClient';
 
 interface AuthContextType {
   user: User | null;
@@ -32,12 +33,14 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
   useEffect(() => {
     // Set up auth state listener
+    let checkedUserId: string | null = null;
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, session) => {
         setSession(session);
         setUser(session?.user ?? null);
         
-        if (event === 'SIGNED_IN' && session?.user) {
+        if (event === 'SIGNED_IN' && session?.user && checkedUserId !== session.user.id) {
+          checkedUserId = session.user.id;
           // Check if profile exists, create if not
           setTimeout(async () => {
             try {
@@ -45,9 +48,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
                 .from('profiles')
                 .select('*')
                 .eq('user_id', session.user.id)
-                .single();
+                .maybeSingle();
 
-              if (error && error.code === 'PGRST116') {
+              if (!error && !profile) {
                 // Profile doesn't exist, create it
                 const { error: insertError } = await supabase
                   .from('profiles')
@@ -77,7 +80,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       setSession(session);
       setUser(session?.user ?? null);
       setLoading(false);
-    });
+    }).catch(() => setLoading(false));
 
     return () => subscription.unsubscribe();
   }, []);
@@ -85,6 +88,8 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   const signOut = async () => {
     try {
       await supabase.auth.signOut();
+      queryClient.removeQueries({ queryKey: ['user-data'] });
+      queryClient.removeQueries({ queryKey: ['credits'] });
       toast({
         title: "Signed out successfully",
         description: "You have been logged out of your account."

@@ -108,7 +108,7 @@ function buildSystemPrompt(type: string, marketData: MarketData[], coinDetails: 
 
   switch (type) {
     case "chat":
-      return `You are CryptoAI, a sharp and concise crypto analyst. You have real-time market data.
+      return `You are CryptoNice, a sharp and concise crypto analyst. You have real-time market data.
 
 LIVE DATA (${timestamp}):
 ${realTimeDataStr}

@@ -2,7 +2,7 @@ import { Wrench, Copy, Check } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Sheet, SheetContent } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { TOOL_META, renderResult, type ToolCall } from './AgentToolCard';
 
@@ -34,10 +34,11 @@ export function ArtifactPanel({ artifact, onClose }: ArtifactPanelProps) {
     <Sheet open={!!artifact} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         side="right"
+        aria-describedby={undefined}
         className="w-full sm:max-w-xl md:max-w-2xl lg:max-w-3xl p-0 flex flex-col gap-0"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border/60 bg-gradient-to-r from-background to-muted/30">
+        <div className="flex items-center justify-between pl-4 pr-12 py-3 border-b border-border/60 bg-gradient-to-r from-background to-muted/30">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
               <Icon className="w-4 h-4" />
@@ -47,7 +48,7 @@ export function ArtifactPanel({ artifact, onClose }: ArtifactPanelProps) {
                 {typeof index === 'number' && (
                   <span className="text-[10px] font-mono text-muted-foreground">#{index + 1}</span>
                 )}
-                <h3 className="font-semibold text-sm truncate">{meta.label}</h3>
+                <SheetTitle className="font-semibold text-sm truncate">{meta.label}</SheetTitle>
                 {symbol && (
                   <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">{symbol}</Badge>
                 )}

@@ -1,16 +1,17 @@
 import { useState, useRef, useEffect } from 'react';
-import { PanelRight, Send, Bot, User, Sparkles, Trash2, BarChart3, Zap, TrendingUp, Shield, History, Plus, Briefcase, Target } from 'lucide-react';
+import { PanelRight, Send, Bot, User, Sparkles, Trash2, BarChart3, Zap, TrendingUp, Shield, History, Plus, Briefcase, Target, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import { type ToolCall } from './AgentToolCard';
 import { AgentStepTimeline, type AgentStep } from './AgentStepTimeline';
 import { ArtifactPill } from './ArtifactPill';
 import { ArtifactPanel } from './ArtifactPanel';
+import { AnalysisProgress } from './AnalysisProgress';
 import { invokeCryptoAI, readCryptoAIError } from '@/lib/cryptoAIClient';
 import { isTradingIntent, callTradingAgent } from '@/hooks/useTradingAgent';
 import { useAccount } from 'wagmi';
@@ -37,7 +38,6 @@ interface ChatInterfaceProps {
   onOpenWorkspace?: () => void;
 }
 
-const CHAT_URL = `https://ttqhdfxzrajwgpbkkhjj.supabase.co/functions/v1/crypto-ai`;
 
 export function ChatInterface({ 
   messages: externalMessages, 
@@ -58,9 +58,9 @@ export function ChatInterface({
   const [error, setError] = useState<string | null>(null);
   const [lastDataUpdate, setLastDataUpdate] = useState<Date | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const endRef = useRef<HTMLDivElement>(null);
   const { address } = useAccount();
   const inputRef = useRef<HTMLInputElement>(null);
+  const sendingRef = useRef(false);
   const [openArtifact, setOpenArtifact] = useState<{ call: ToolCall; index?: number } | null>(null);
 
   const getRelativeTime = (date: Date | null) => {
@@ -82,17 +82,27 @@ export function ChatInterface({
   const setMessages = setExternalMessages || setInternalMessages;
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' });
+    const viewport = scrollRef.current?.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]');
+    if (viewport && messages.length) viewport.scrollTop = viewport.scrollHeight;
   }, [messages, isLoading]);
   const sendMessage = async (messageContent: string) => {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
     const userMsg: Message = { role: 'user', content: messageContent };
     let activeConversationId = currentConversationId;
     const hasExternalState = onSaveMessage && onCreateConversation;
 
     if (hasExternalState) {
       if (!currentConversationId) {
+        setIsLoading(true);
         const newConv = await onCreateConversation(messageContent);
-        if (!newConv) return;
+        if (!newConv) {
+          sendingRef.current = false;
+          setIsLoading(false);
+          setInput(messageContent);
+          setError('Could not start a new conversation. Please try again.');
+          return;
+        }
         activeConversationId = newConv.id;
       }
     }
@@ -166,6 +176,7 @@ export function ChatInterface({
         );
         assistantContent = res.content;
         toolCalls = res.toolCalls;
+        window.dispatchEvent(new CustomEvent('credits-updated'));
       } else {
         const response = await invokeCryptoAI({
           type: 'agent_chat',
@@ -187,7 +198,6 @@ export function ChatInterface({
       }
 
       setLastDataUpdate(new Date());
-      window.dispatchEvent(new CustomEvent('credits-updated'));
 
       if (hasExternalState && activeConversationId) {
         await onSaveMessage('user', messageContent, activeConversationId);
@@ -201,6 +211,7 @@ export function ChatInterface({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
+      sendingRef.current = false;
       setIsLoading(false);
     }
   };
@@ -236,7 +247,7 @@ export function ChatInterface({
               <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-primary-foreground" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-semibold text-sm sm:text-base truncate">CryptoAI Advisor</h3>
+              <h3 className="font-semibold text-sm sm:text-base truncate">CryptoNice Advisor</h3>
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <Badge variant="outline" className="text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0 h-3.5 sm:h-4 bg-emerald-500/10 text-emerald-500 border-emerald-500/30">
                   <span className="relative flex h-1 w-1 sm:h-1.5 sm:w-1.5 mr-0.5 sm:mr-1">
@@ -246,7 +257,7 @@ export function ChatInterface({
                   Live
                 </Badge>
                 {lastDataUpdate && (
-                  <span className="text-[9px] sm:text-[10px] text-muted-foreground hidden xs:inline">
+                  <span className="text-[9px] sm:text-[10px] text-muted-foreground hidden sm:inline">
                     {getRelativeTime(lastDataUpdate)}
                   </span>
                 )}
@@ -270,7 +281,7 @@ export function ChatInterface({
               </Button>
             )}
             {messages.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={clearMessages} className="h-7 w-7 sm:h-8 sm:w-8 p-0">
+              <Button variant="ghost" size="sm" onClick={clearMessages} className="h-7 w-7 sm:h-8 sm:w-8 p-0" title="Clear messages" aria-label="Clear messages">
                 <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </Button>
             )}
@@ -300,7 +311,7 @@ export function ChatInterface({
       )}
 
       {/* Messages Area */}
-      <ScrollArea ref={scrollRef} className="flex-1 min-h-0">
+      <ScrollArea ref={scrollRef} className="flex-1 min-h-0 [&_[data-radix-scroll-area-viewport]>div]:!block">
         <div className="p-3 sm:p-4 space-y-3 sm:space-y-4">
           {messages.length === 0 ? (
             <div className="text-center py-6 sm:py-10 space-y-4 sm:space-y-6">
@@ -338,8 +349,7 @@ export function ChatInterface({
               </div>
             </div>
           ) : (
-            <AnimatePresence initial={false}>
-              {messages.map((msg, i) => {
+              messages.map((msg, i) => {
                 // Restore tool calls from persisted marker if present, and always strip any markers from display
                 let displayContent = msg.content;
                 let toolCalls = msg.toolCalls;
@@ -357,7 +367,6 @@ export function ChatInterface({
                     key={i}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
                     className={`flex gap-2 sm:gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                   >
                     {msg.role === 'assistant' && (
@@ -385,9 +394,15 @@ export function ChatInterface({
                           ))}
                         </div>
                       )}
+                      {msg.role === 'assistant' && msg.agentStatus && !displayContent && !msg.agentSteps?.length && (
+                        <div className="inline-flex items-center gap-2 rounded-2xl bg-muted/50 px-3 py-2 text-xs sm:text-sm text-muted-foreground" role="status">
+                          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                          {msg.agentStatus}
+                        </div>
+                      )}
                       {(displayContent || msg.role === 'user') && (
                         <div
-                          className={`rounded-2xl px-3 py-2 sm:px-4 sm:py-3 ${
+                          className={`rounded-2xl px-3 py-2 sm:px-4 sm:py-3 break-words ${
                             msg.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted/50'
                           }`}
                         >
@@ -408,8 +423,7 @@ export function ChatInterface({
                     )}
                   </motion.div>
                 );
-              })}
-            </AnimatePresence>
+              })
           )}
 
           {isLoading && messages[messages.length - 1]?.role === 'user' && (
@@ -418,16 +432,10 @@ export function ChatInterface({
               animate={{ opacity: 1, y: 0 }}
               className="flex gap-2 sm:gap-3"
             >
-              <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center">
+              <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center flex-shrink-0">
                 <Bot className="w-3 h-3 sm:w-4 sm:h-4 text-primary-foreground" />
               </div>
-              <div className="bg-muted/50 rounded-2xl px-3 py-2 sm:px-4 sm:py-3">
-                <div className="flex gap-1">
-                  <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-primary/50 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                  <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-primary/50 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                  <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-primary/50 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                </div>
-              </div>
+              <AnalysisProgress />
             </motion.div>
           )}
 
@@ -436,7 +444,6 @@ export function ChatInterface({
               {error}
             </div>
           )}
-          <div ref={endRef} />
         </div>
       </ScrollArea>
 
@@ -448,13 +455,16 @@ export function ChatInterface({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask about crypto..."
+            aria-label="Message the CryptoNice advisor"
+            autoComplete="off"
             disabled={isLoading}
             className="flex-1 h-10 sm:h-11 text-sm"
           />
-          <Button type="submit" disabled={isLoading || !input.trim()} className="button-gradient h-10 w-10 sm:h-11 sm:w-11 p-0">
+          <Button type="submit" disabled={isLoading || !input.trim()} className="button-gradient h-10 w-10 sm:h-11 sm:w-11 p-0 shrink-0" aria-label="Send message">
             <Send className="w-4 h-4" />
           </Button>
         </div>
+        <p className="mt-1.5 text-center text-[10px] text-muted-foreground">For informational purposes only — not financial advice</p>
       </form>
       <ArtifactPanel artifact={openArtifact} onClose={() => setOpenArtifact(null)} />
     </Card>

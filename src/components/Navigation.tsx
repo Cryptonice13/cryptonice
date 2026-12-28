@@ -1,12 +1,18 @@
 import { useState, useEffect } from "react";
 import { Menu } from "lucide-react";
-import cryptoaiLogo from "@/assets/cryptonice-logo.png";
+import brandLogo from "@/assets/cryptonice-logo.png";
 import { Button } from "./ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "./ui/sheet";
-import { useNavigate } from "react-router-dom";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet";
+import { Link } from "react-router-dom";
+
+const navItems = [
+  { name: "Features", id: "features" },
+  { name: "Markets", id: "market-preview" },
+  { name: "Pricing", id: "pricing" },
+  { name: "FAQ", id: "faq" },
+];
 
 const Navigation = () => {
-  const navigate = useNavigate();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -14,78 +20,54 @@ const Navigation = () => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 50);
     };
-
-    window.addEventListener("scroll", handleScroll);
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   const scrollToSection = (sectionId: string) => {
-    if (sectionId === 'testimonials') {
-      const testimonialSection = document.querySelector('.animate-marquee');
-      if (testimonialSection) {
-        const yOffset = -100; // Offset to account for the fixed header
-        const y = testimonialSection.getBoundingClientRect().top + window.pageYOffset + yOffset;
-        window.scrollTo({ top: y, behavior: 'smooth' });
-      }
-    } else if (sectionId === 'cta') {
-      const ctaSection = document.querySelector('.button-gradient');
-      if (ctaSection) {
-        const yOffset = -100;
-        const y = ctaSection.getBoundingClientRect().top + window.pageYOffset + yOffset;
-        window.scrollTo({ top: y, behavior: 'smooth' });
-      }
-    } else {
-      const element = document.getElementById(sectionId);
-      if (element) {
-        element.scrollIntoView({ behavior: 'smooth' });
-      }
-    }
+    document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth" });
   };
-
-  const navItems = [
-    { name: "Features", href: "#features", onClick: () => scrollToSection('features') },
-    { name: "Prices", href: "#pricing", onClick: () => scrollToSection('pricing') },
-    { name: "Testimonials", href: "#testimonials", onClick: () => scrollToSection('testimonials') },
-  ];
 
   return (
     <header
       className={`fixed top-3.5 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 rounded-full ${
-        isScrolled 
-          ? "h-14 bg-[#1B1B1B]/40 backdrop-blur-xl border border-white/10 scale-95 w-[90%] max-w-2xl" 
+        isScrolled
+          ? "h-14 bg-[#1B1B1B]/70 backdrop-blur-xl border border-white/10 w-[92%] max-w-3xl"
           : "h-14 bg-[#1B1B1B] w-[95%] max-w-3xl"
       }`}
     >
-      <div className="mx-auto h-full px-6">
-        <nav className="flex items-center justify-between h-full">
-          <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('/')}>
-            <img src={cryptoaiLogo} alt="CryptoAI" className="w-6 h-6 rounded-md" />
-            <span className="font-bold text-base">CryptoAI</span>
-          </div>
+      <div className="mx-auto h-full px-4 sm:px-6">
+        <nav aria-label="Main" className="flex items-center justify-between h-full">
+          <a
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="flex items-center gap-2"
+          >
+            <img src={brandLogo} alt="" className="w-6 h-6 rounded-md" />
+            <span className="font-display font-bold text-base">CryptoNice</span>
+          </a>
 
           {/* Desktop Navigation */}
           <div className="hidden md:flex items-center gap-6">
             {navItems.map((item) => (
               <a
-                key={item.name}
-                href={item.href}
+                key={item.id}
+                href={`#${item.id}`}
                 onClick={(e) => {
                   e.preventDefault();
-                  if (item.onClick) {
-                    item.onClick();
-                  }
+                  scrollToSection(item.id);
                 }}
                 className="text-sm text-muted-foreground hover:text-foreground transition-all duration-300"
               >
                 {item.name}
               </a>
             ))}
-            <Button 
-              onClick={() => navigate('/home')}
-              size="sm"
-              className="button-gradient"
-            >
-              Get Started
+            <Button asChild size="sm" className="button-gradient">
+              <Link to="/login">Get Started</Link>
             </Button>
           </div>
 
@@ -93,36 +75,30 @@ const Navigation = () => {
           <div className="md:hidden">
             <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
               <SheetTrigger asChild>
-                <Button variant="outline" size="icon" className="glass">
+                <Button variant="outline" size="icon" className="glass" aria-label="Open menu">
                   <Menu className="h-5 w-5" />
                 </Button>
               </SheetTrigger>
-              <SheetContent className="bg-[#1B1B1B]">
+              <SheetContent className="bg-[#1B1B1B]" aria-describedby={undefined}>
+                <SheetTitle className="sr-only">Menu</SheetTitle>
                 <div className="flex flex-col gap-4 mt-8">
                   {navItems.map((item) => (
                     <a
-                      key={item.name}
-                      href={item.href}
+                      key={item.id}
+                      href={`#${item.id}`}
                       className="text-lg text-muted-foreground hover:text-foreground transition-colors"
                       onClick={(e) => {
                         e.preventDefault();
                         setIsMobileMenuOpen(false);
-                        if (item.onClick) {
-                          item.onClick();
-                        }
+                        // Wait for the sheet to release its scroll lock.
+                        setTimeout(() => scrollToSection(item.id), 50);
                       }}
                     >
                       {item.name}
                     </a>
                   ))}
-                  <Button 
-                    onClick={() => {
-                      setIsMobileMenuOpen(false);
-                      navigate('/home');
-                    }}
-                    className="button-gradient mt-4"
-                  >
-                    Get Started
+                  <Button asChild className="button-gradient mt-4">
+                    <Link to="/login" onClick={() => setIsMobileMenuOpen(false)}>Get Started</Link>
                   </Button>
                 </div>
               </SheetContent>

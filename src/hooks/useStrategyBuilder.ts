@@ -1,4 +1,5 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
+import { useUserTable } from '@/hooks/useUserTable';
 import { supabase } from '@/integrations/supabase/client';
 import { useAccount } from 'wagmi';
 import { useAuth } from '@/hooks/useAuth';
@@ -107,9 +108,7 @@ export interface DerivativesAIResult {
 }
 
 export function useStrategyBuilder() {
-  const [strategies, setStrategies] = useState<Strategy[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [lastResult, setLastResult] = useState<StrategyAIResult | null>(null);
   const [lastDerivativesResult, setLastDerivativesResult] = useState<DerivativesAIResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -117,35 +116,21 @@ export function useStrategyBuilder() {
   const { user } = useAuth();
   const { toast } = useToast();
 
-  const fetchStrategies = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      let query = supabase.from('strategies').select('*').order('created_at', { ascending: false });
-      
-      if (user?.id) {
-        query = query.eq('user_id', user.id);
-      } else if (address) {
-        query = query.eq('wallet_address', address).is('user_id', null);
-      } else {
-        setStrategies([]);
-        setIsLoading(false);
-        return;
-      }
+  const { rows, isLoading, invalidate: invalidateStrategies, ensure, setRows } = useUserTable('strategies', user?.id, address);
 
-      const { data, error: fetchError } = await query;
-      if (fetchError) throw fetchError;
-      
-      setStrategies((data || []).map((d: any) => ({
-        ...d,
-        take_profits: Array.isArray(d.take_profits) ? d.take_profits : [],
-        conditions: Array.isArray(d.conditions) ? d.conditions : [],
-      })));
+  const strategies = useMemo<Strategy[]>(() => rows.map((d: any) => ({
+    ...d,
+    take_profits: Array.isArray(d.take_profits) ? d.take_profits : [],
+    conditions: Array.isArray(d.conditions) ? d.conditions : [],
+  })), [rows]);
+
+  const fetchStrategies = useCallback(async () => {
+    try {
+      await ensure();
     } catch (err) {
       console.error('Failed to fetch strategies:', err);
-    } finally {
-      setIsLoading(false);
     }
-  }, [user?.id, address]);
+  }, [ensure]);
 
   const generateStrategy = useCallback(async (params: GenerateStrategyParams) => {
     setIsGenerating(true);
@@ -211,7 +196,7 @@ export function useStrategyBuilder() {
 
       const { error: insertError } = await supabase.from('strategies').insert(insertData);
       if (insertError) console.error('Failed to save strategy:', insertError);
-      else await fetchStrategies();
+      else await invalidateStrategies();
 
       toast({ title: 'Strategy Generated', description: `${parsed.signal} signal with ${parsed.confidence}% confidence` });
       return parsed;
@@ -223,22 +208,26 @@ export function useStrategyBuilder() {
     } finally {
       setIsGenerating(false);
     }
-  }, [user?.id, address, fetchStrategies, toast]);
+  }, [user?.id, address, invalidateStrategies, toast]);
 
   const deleteStrategy = useCallback(async (id: string) => {
     const { error } = await supabase.from('strategies').delete().eq('id', id);
     if (!error) {
-      setStrategies(prev => prev.filter(s => s.id !== id));
+      setRows(prev => prev.filter(s => s.id !== id));
+      invalidateStrategies();
       toast({ title: 'Strategy Deleted' });
+    } else {
+      toast({ title: 'Delete failed', description: 'Could not delete this strategy. Please try again.', variant: 'destructive' });
     }
-  }, [toast]);
+  }, [toast, setRows, invalidateStrategies]);
 
   const updateStrategyStatus = useCallback(async (id: string, status: string) => {
     const { error } = await supabase.from('strategies').update({ status }).eq('id', id);
     if (!error) {
-      setStrategies(prev => prev.map(s => s.id === id ? { ...s, status } : s));
+      setRows(prev => prev.map(s => s.id === id ? { ...s, status } : s));
+      invalidateStrategies();
     }
-  }, []);
+  }, [setRows, invalidateStrategies]);
 
   const generateDerivativesStrategy = useCallback(async (params: DerivativesStrategyParams) => {
     setIsGenerating(true);
@@ -310,7 +299,7 @@ export function useStrategyBuilder() {
 
       const { error: insertError } = await supabase.from('strategies').insert(insertData);
       if (insertError) console.error('Failed to save strategy:', insertError);
-      else await fetchStrategies();
+      else await invalidateStrategies();
 
       toast({ title: 'Strategy Generated', description: `${parsed.signal} signal with ${parsed.confidence}% confidence` });
       return parsed;
@@ -322,7 +311,7 @@ export function useStrategyBuilder() {
     } finally {
       setIsGenerating(false);
     }
-  }, [user?.id, address, fetchStrategies, toast]);
+  }, [user?.id, address, invalidateStrategies, toast]);
 
   return {
     strategies,

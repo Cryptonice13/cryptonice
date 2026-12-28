@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
+import { useUserTable } from '@/hooks/useUserTable';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { CryptoAsset } from './useMarketData';
@@ -27,9 +28,8 @@ export interface AlertHistoryItem {
 }
 
 export function useWatchlistDb(walletAddress: string | undefined, userId?: string) {
-  const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
-  const [alertHistory, setAlertHistory] = useState<AlertHistoryItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { rows: watchlistRows, isLoading, invalidate: fetchWatchlist } = useUserTable('user_watchlist', userId, walletAddress);
+  const { rows: alertRows, invalidate: fetchAlertHistory } = useUserTable('alert_history', userId, walletAddress);
   const { toast } = useToast();
 
   const hasIdentifier = !!(userId || walletAddress);
@@ -48,71 +48,18 @@ export function useWatchlistDb(walletAddress: string | undefined, userId?: strin
     };
   }, [userId, walletAddress]);
 
-  // Fetch watchlist
-  const fetchWatchlist = useCallback(async () => {
-    if (!hasIdentifier) {
-      setWatchlist([]);
-      setIsLoading(false);
-      return;
-    }
+  const watchlist = useMemo<WatchlistItem[]>(() => watchlistRows.map(w => ({
+    ...w,
+    alert_price: w.alert_price ? Number(w.alert_price) : null,
+    alert_type: w.alert_type as 'above' | 'below' | null,
+  })), [watchlistRows]);
 
-    try {
-      let query = supabase
-        .from('user_watchlist')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      query = applyFilter(query);
-      const { data, error } = await query;
-
-      if (error) throw error;
-      
-      setWatchlist(data?.map(w => ({
-        ...w,
-        alert_price: w.alert_price ? Number(w.alert_price) : null,
-        alert_type: w.alert_type as 'above' | 'below' | null,
-      })) || []);
-    } catch (error) {
-      console.error('Error fetching watchlist:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [hasIdentifier, applyFilter]);
-
-  // Fetch alert history
-  const fetchAlertHistory = useCallback(async () => {
-    if (!hasIdentifier) {
-      setAlertHistory([]);
-      return;
-    }
-
-    try {
-      let query = supabase
-        .from('alert_history')
-        .select('*')
-        .order('triggered_at', { ascending: false })
-        .limit(50);
-
-      query = applyFilter(query);
-      const { data, error } = await query;
-
-      if (error) throw error;
-      
-      setAlertHistory(data?.map(a => ({
-        ...a,
-        target_price: Number(a.target_price),
-        triggered_price: Number(a.triggered_price),
-        alert_type: a.alert_type as 'above' | 'below',
-      })) || []);
-    } catch (error) {
-      console.error('Error fetching alert history:', error);
-    }
-  }, [hasIdentifier, applyFilter]);
-
-  useEffect(() => {
-    fetchWatchlist();
-    fetchAlertHistory();
-  }, [fetchWatchlist, fetchAlertHistory]);
+  const alertHistory = useMemo<AlertHistoryItem[]>(() => alertRows.map(a => ({
+    ...a,
+    target_price: Number(a.target_price),
+    triggered_price: Number(a.triggered_price),
+    alert_type: a.alert_type as 'above' | 'below',
+  })), [alertRows]);
 
   // Add to watchlist
   const addToWatchlist = useCallback(async (asset: CryptoAsset) => {
