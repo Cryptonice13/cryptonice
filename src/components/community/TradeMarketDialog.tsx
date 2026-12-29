@@ -88,7 +88,7 @@ export function TradeMarketDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-base leading-snug pr-6">{market.question}</DialogTitle>
           <DialogDescription>

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Search, TrendingUp, TrendingDown, Clock, Users, RefreshCw } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -122,6 +123,7 @@ export function PredictionMarketsTab() {
     loading,
     submitting,
     error,
+    positionsError,
     createMarket,
     placeOrder,
     settleDueMarkets,
@@ -129,6 +131,7 @@ export function PredictionMarketsTab() {
   } = usePredictionMarkets();
 
   const [query, setQuery] = useState('');
+  const [assetFilter, setAssetFilter] = useState('all');
   const [activeMarket, setActiveMarket] = useState<PredictionMarket | null>(null);
   const [tradeOpen, setTradeOpen] = useState(false);
 
@@ -138,13 +141,19 @@ export function PredictionMarketsTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const assets = useMemo(
+    () => Array.from(new Set(markets.map(m => m.asset_symbol))).sort(),
+    [markets],
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return markets;
-    return markets.filter(
-      m => m.question.toLowerCase().includes(q) || m.asset_symbol.toLowerCase().includes(q),
-    );
-  }, [markets, query]);
+    return markets.filter(m => {
+      const matchesQuery = !q || m.question.toLowerCase().includes(q) || m.asset_symbol.toLowerCase().includes(q);
+      const matchesAsset = assetFilter === 'all' || m.asset_symbol === assetFilter;
+      return matchesQuery && matchesAsset;
+    });
+  }, [markets, query, assetFilter]);
 
   const openMarkets = filtered.filter(m => m.status === 'open');
   const otherMarkets = filtered.filter(m => m.status !== 'open');
@@ -156,21 +165,47 @@ export function PredictionMarketsTab() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative flex-1 min-w-0">
           <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Search markets or assets"
+            placeholder="Search markets"
             value={query}
             onChange={e => setQuery(e.target.value)}
             className="h-9 pl-8"
           />
         </div>
-        <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={refresh} aria-label="Refresh markets">
-          <RefreshCw className="w-4 h-4" />
-        </Button>
-        <CreateMarketDialog submitting={submitting} onCreate={createMarket} />
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={refresh} aria-label="Refresh markets">
+            <RefreshCw className="w-4 h-4" />
+          </Button>
+          <CreateMarketDialog submitting={submitting} onCreate={createMarket} />
+        </div>
       </div>
+
+      {assets.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          <Button
+            size="sm"
+            variant={assetFilter === 'all' ? 'default' : 'outline'}
+            className="h-7 text-xs shrink-0"
+            onClick={() => setAssetFilter('all')}
+          >
+            All assets
+          </Button>
+          {assets.map(asset => (
+            <Button
+              key={asset}
+              size="sm"
+              variant={assetFilter === asset ? 'default' : 'outline'}
+              className="h-7 text-xs shrink-0"
+              onClick={() => setAssetFilter(asset)}
+            >
+              {asset}
+            </Button>
+          ))}
+        </div>
+      )}
 
       <Tabs defaultValue="open" className="w-full">
         <TabsList className="w-full grid grid-cols-3">
@@ -181,20 +216,32 @@ export function PredictionMarketsTab() {
 
         <TabsContent value="open" className="space-y-3 mt-4">
           {loading ? (
-            <p className="text-sm text-muted-foreground text-center py-8">Loading markets...</p>
+            <div className="space-y-3" role="status" aria-label="Loading markets">
+              <Skeleton className="h-40 w-full" />
+              <Skeleton className="h-40 w-full" />
+            </div>
           ) : error ? (
-            <p className="text-sm text-destructive text-center py-8">{error}</p>
+            <div className="text-center py-8 space-y-3">
+              <p className="text-sm text-destructive">{error}</p>
+              <Button size="sm" variant="outline" onClick={refresh}>Try again</Button>
+            </div>
           ) : openMarkets.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">
-              No open markets yet. Create the first one.
-            </p>
+            <div className="text-center py-8 space-y-2">
+              <p className="text-sm text-muted-foreground">
+                {query || assetFilter !== 'all'
+                  ? 'No open markets match those filters.'
+                  : 'No open markets yet. Create the first one.'}
+              </p>
+            </div>
           ) : (
             openMarkets.map(m => <MarketCard key={m.id} market={m} onTrade={handleTrade} />)
           )}
         </TabsContent>
 
         <TabsContent value="settled" className="space-y-3 mt-4">
-          {otherMarkets.length === 0 ? (
+          {loading ? (
+            <Skeleton className="h-40 w-full" />
+          ) : otherMarkets.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-8">Nothing settled yet.</p>
           ) : (
             otherMarkets.map(m => <MarketCard key={m.id} market={m} onTrade={handleTrade} />)
@@ -204,6 +251,11 @@ export function PredictionMarketsTab() {
         <TabsContent value="positions" className="space-y-3 mt-4">
           {!user ? (
             <p className="text-sm text-muted-foreground text-center py-8">Sign in to see your bets.</p>
+          ) : positionsError ? (
+            <div className="text-center py-8 space-y-3">
+              <p className="text-sm text-destructive">{positionsError}</p>
+              <Button size="sm" variant="outline" onClick={refresh}>Try again</Button>
+            </div>
           ) : positions.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-8">
               You have not placed any bets yet.

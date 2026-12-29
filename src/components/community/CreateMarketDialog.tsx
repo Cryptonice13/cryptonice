@@ -100,7 +100,7 @@ export function CreateMarketDialog({ submitting, onCreate }: CreateMarketDialogP
         New market
       </Button>
 
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Create a prediction market</DialogTitle>
           <DialogDescription>
@@ -202,7 +202,7 @@ export function CreateMarketDialog({ submitting, onCreate }: CreateMarketDialogP
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="sticky bottom-0 bg-background pt-2">
           <Button variant="outline" onClick={() => setOpen(false)} disabled={submitting}>
             Cancel
           </Button>

@@ -14,7 +14,7 @@ export default function Privacy() {
           <li><strong>Analysis and strategy data:</strong> saved signals, predictions, analyses, strategies, backtests, and paper-trading activity.</li>
           <li><strong>Portfolio and alerts:</strong> portfolio holdings and transactions recorded in your account, your watchlist, and the alerts you configure.</li>
           <li><strong>Credits:</strong> your AI credit balance and a history of credit usage and purchases.</li>
-          <li><strong>Community activity:</strong> posts, comments, likes, friendships, direct messages, published signals, and prediction-market activity you create.</li>
+          <li><strong>Community activity:</strong> posts, comments, likes, friendships, direct messages, content reports, published signals, and prediction-market activity you create.</li>
           <li><strong>Wallet address:</strong> if you connect a wallet, its public address may be associated with your activity. CryptoNice never asks for or stores your private keys or recovery phrase.</li>
         </ul>
       </LegalSection>

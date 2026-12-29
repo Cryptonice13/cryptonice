@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
+import { useToast } from './use-toast';
 
 export interface DirectMessage {
   id: string;
@@ -21,21 +22,27 @@ export interface Conversation {
 
 export function useDirectMessages(activeFriendId?: string) {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [loading, setLoading] = useState(false);
+  const [conversationsLoading, setConversationsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
   const fetchConversations = useCallback(async (friendsList: { friendId: string; friendName: string }[]) => {
     if (!user || friendsList.length === 0) {
       setConversations([]);
+      setConversationsLoading(false);
       return;
     }
 
+    setConversationsLoading(true);
+    setError(null);
     const convos: Conversation[] = [];
 
     for (const friend of friendsList) {
-      const { data } = await supabase
+      const { data, error: convoError } = await supabase
         .from('direct_messages')
         .select('*')
         .or(
@@ -43,6 +50,13 @@ export function useDirectMessages(activeFriendId?: string) {
         )
         .order('created_at', { ascending: false })
         .limit(1);
+
+      if (convoError) {
+        console.error('Error fetching conversations:', convoError);
+        setError('We could not load messages. Please try again.');
+        setConversationsLoading(false);
+        return;
+      }
 
       const { count } = await supabase
         .from('direct_messages')
@@ -60,7 +74,6 @@ export function useDirectMessages(activeFriendId?: string) {
       });
     }
 
-    // Sort by last message time
     convos.sort((a, b) => {
       if (!a.lastMessageAt) return 1;
       if (!b.lastMessageAt) return -1;
@@ -68,13 +81,15 @@ export function useDirectMessages(activeFriendId?: string) {
     });
 
     setConversations(convos);
+    setConversationsLoading(false);
   }, [user]);
 
   const fetchMessages = useCallback(async (friendId: string) => {
     if (!user) return;
     setLoading(true);
+    setError(null);
 
-    const { data, error } = await supabase
+    const { data, error: messagesError } = await supabase
       .from('direct_messages')
       .select('*')
       .or(
@@ -83,14 +98,16 @@ export function useDirectMessages(activeFriendId?: string) {
       .order('created_at', { ascending: true })
       .limit(100);
 
-    if (error) {
-      console.error('Error fetching messages:', error);
+    if (messagesError) {
+      console.error('Error fetching messages:', messagesError);
+      setError('We could not load this conversation. Please try again.');
+      setLoading(false);
+      return;
     }
 
     setMessages((data as DirectMessage[]) || []);
     setLoading(false);
 
-    // Mark unread messages as read
     await supabase
       .from('direct_messages')
       .update({ is_read: true })
@@ -99,7 +116,6 @@ export function useDirectMessages(activeFriendId?: string) {
       .eq('is_read', false);
   }, [user]);
 
-  // Real-time subscription
   useEffect(() => {
     if (!user || !activeFriendId) return;
 
@@ -119,7 +135,6 @@ export function useDirectMessages(activeFriendId?: string) {
           const newMsg = payload.new as DirectMessage;
           if (newMsg.sender_id === activeFriendId) {
             setMessages(prev => [...prev, newMsg]);
-            // Mark as read
             supabase
               .from('direct_messages')
               .update({ is_read: true })
@@ -136,22 +151,33 @@ export function useDirectMessages(activeFriendId?: string) {
     };
   }, [user, activeFriendId, fetchMessages]);
 
-  const sendMessage = async (receiverId: string, content: string) => {
-    if (!user || !content.trim()) return;
+  const sendMessage = async (receiverId: string, content: string): Promise<boolean> => {
+    if (!user || !content.trim()) return false;
 
-    const { data, error } = await supabase.from('direct_messages').insert({
+    const { data, error: sendError } = await supabase.from('direct_messages').insert({
       sender_id: user.id,
       receiver_id: receiverId,
       content: content.trim(),
     }).select().single();
 
-    if (error) {
-      console.error('Error sending message:', error);
-      return;
+    if (sendError) {
+      console.error('Error sending message:', sendError);
+      toast({ title: 'Message failed', description: sendError.message, variant: 'destructive' });
+      return false;
     }
 
     setMessages(prev => [...prev, data as DirectMessage]);
+    return true;
   };
 
-  return { conversations, messages, loading, fetchConversations, fetchMessages, sendMessage };
+  return {
+    conversations,
+    messages,
+    loading,
+    conversationsLoading,
+    error,
+    fetchConversations,
+    fetchMessages,
+    sendMessage,
+  };
 }

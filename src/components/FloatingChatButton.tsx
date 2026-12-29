@@ -1,7 +1,7 @@
 import { MessageCircle } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-const HIDDEN_ROUTES = ['/', '/login', '/chat', '/settings', '/profile', '/credits', '/privacy', '/terms', '/reset-password'];
+const HIDDEN_ROUTES = ['/', '/login', '/chat', '/community', '/settings', '/profile', '/credits', '/privacy', '/terms', '/reset-password'];
 
 export default function FloatingChatButton() {
   const { pathname } = useLocation();
