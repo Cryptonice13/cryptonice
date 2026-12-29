@@ -19,36 +19,47 @@ export function useFriends() {
   const [friends, setFriends] = useState<Friendship[]>([]);
   const [pending, setPending] = useState<Friendship[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchFriends = useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setFriends([]);
+      setPending([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setError(null);
 
-    const { data, error } = await supabase
+    const { data, error: friendsError } = await supabase
       .from('friendships')
       .select('*')
       .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`);
 
-    if (error) {
-      console.error('Error fetching friends:', error);
+    if (friendsError) {
+      console.error('Error fetching friends:', friendsError);
+      setError('We could not load friends. Please try again.');
       setLoading(false);
       return;
     }
 
     const friendships = (data || []) as Friendship[];
 
-    // Get friend profiles
     const friendIds = friendships.map(f =>
       f.requester_id === user.id ? f.addressee_id : f.requester_id
     );
 
     let profilesMap: Record<string, { name: string }> = {};
     if (friendIds.length > 0) {
-      const { data: profiles } = await supabase
+      const { data: profiles, error: profileError } = await supabase
         .rpc('get_public_profiles', { _ids: friendIds });
 
+      if (profileError) {
+        console.error('Error fetching friend profiles:', profileError);
+      }
+
       if (profiles) {
-        (profiles as any[]).forEach((p) => {
+        (profiles as { user_id: string; name: string | null }[]).forEach((p) => {
           profilesMap[p.user_id] = { name: p.name || 'User' };
         });
       }
@@ -74,67 +85,101 @@ export function useFriends() {
   }, [fetchFriends]);
 
   const searchUsers = async (query: string) => {
-    if (!query.trim() || !user) return [];
+    if (!query.trim() || !user) return { results: [] as { user_id: string; name: string | null }[], error: null as string | null };
 
-    const { data, error } = await supabase
+    const { data, error: searchError } = await supabase
       .rpc('search_public_profiles', { _query: query });
 
-    if (error) {
-      console.error('Search error:', error);
-      return [];
+    if (searchError) {
+      console.error('Search error:', searchError);
+      return { results: [], error: 'Search failed. Please try again.' };
     }
-    return (data as any[]) || [];
+    return { results: (data as { user_id: string; name: string | null }[]) || [], error: null };
   };
 
   const sendRequest = async (addresseeId: string) => {
     if (!user) return;
+    if (addresseeId === user.id) {
+      toast({ title: 'You cannot add yourself' });
+      return;
+    }
 
-    const { error } = await supabase.from('friendships').insert({
+    const { error: sendError } = await supabase.from('friendships').insert({
       requester_id: user.id,
       addressee_id: addresseeId,
     });
 
-    if (error) {
-      if (error.code === '23505') {
+    if (sendError) {
+      if (sendError.code === '23505') {
         toast({ title: 'Already sent', description: 'Friend request already exists.' });
       } else {
-        toast({ title: 'Error', description: error.message, variant: 'destructive' });
+        toast({ title: 'Error', description: sendError.message, variant: 'destructive' });
       }
       return;
     }
 
-    toast({ title: 'Request sent!' });
+    toast({ title: 'Request sent' });
     fetchFriends();
   };
 
   const acceptRequest = async (friendshipId: string) => {
-    const { error } = await supabase
+    const { error: acceptError } = await supabase
       .from('friendships')
       .update({ status: 'accepted' })
       .eq('id', friendshipId);
 
-    if (error) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    if (acceptError) {
+      toast({ title: 'Error', description: acceptError.message, variant: 'destructive' });
       return;
     }
 
-    toast({ title: 'Friend added!' });
+    toast({ title: 'Friend added' });
     fetchFriends();
   };
 
   const rejectRequest = async (friendshipId: string) => {
-    const { error } = await supabase
+    const { error: rejectError } = await supabase
       .from('friendships')
       .update({ status: 'rejected' })
       .eq('id', friendshipId);
 
-    if (error) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    if (rejectError) {
+      toast({ title: 'Error', description: rejectError.message, variant: 'destructive' });
       return;
     }
 
     fetchFriends();
   };
 
-  return { friends, pending, loading, searchUsers, sendRequest, acceptRequest, rejectRequest, refetch: fetchFriends };
+  const cancelRequest = async (friendshipId: string) => {
+    const { error: cancelError } = await supabase
+      .from('friendships')
+      .delete()
+      .eq('id', friendshipId);
+
+    if (cancelError) {
+      toast({
+        title: 'Could not cancel request',
+        description: cancelError.message,
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    toast({ title: 'Request cancelled' });
+    fetchFriends();
+  };
+
+  return {
+    friends,
+    pending,
+    loading,
+    error,
+    searchUsers,
+    sendRequest,
+    acceptRequest,
+    rejectRequest,
+    cancelRequest,
+    refetch: fetchFriends,
+  };
 }

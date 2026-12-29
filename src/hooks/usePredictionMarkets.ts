@@ -58,6 +58,7 @@ export function usePredictionMarkets() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [positionsError, setPositionsError] = useState<string | null>(null);
 
   const fetchMarkets = useCallback(async () => {
     setLoading(true);
@@ -94,19 +95,22 @@ export function usePredictionMarkets() {
   const fetchPositions = useCallback(async () => {
     if (!user) {
       setPositions([]);
+      setPositionsError(null);
       return;
     }
 
-    const { data, error: positionsError } = await db
+    const { data, error: loadError } = await db
       .from('prediction_positions')
       .select('*, market:prediction_markets(*)')
       .order('updated_at', { ascending: false })
       .limit(100);
 
-    if (positionsError) {
-      console.error('Error loading positions:', positionsError);
+    if (loadError) {
+      console.error('Error loading positions:', loadError);
+      setPositionsError('We could not load your bets. Please try again.');
       return;
     }
+    setPositionsError(null);
     setPositions((data ?? []) as PredictionPosition[]);
   }, [user]);
 
@@ -195,6 +199,7 @@ export function usePredictionMarkets() {
     loading,
     submitting,
     error,
+    positionsError,
     createMarket,
     placeOrder,
     settleDueMarkets,

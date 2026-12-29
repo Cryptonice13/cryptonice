@@ -50,7 +50,9 @@ export function UserProfileSheet({ userId, open, onOpenChange, onMessage }: User
     setSnapshot(null);
 
     (async () => {
-      // Pull most recent post for name/avatar (denormalized & publicly readable)
+      const { data: profiles } = await supabase.rpc('get_public_profiles', { _ids: [userId] });
+      const profile = Array.isArray(profiles) ? profiles[0] : null;
+
       const { data: latest } = await supabase
         .from('community_posts')
         .select('user_name, user_avatar')
@@ -74,8 +76,8 @@ export function UserProfileSheet({ userId, open, onOpenChange, onMessage }: User
       if (cancelled) return;
 
       setSnapshot({
-        user_name: latest?.user_name || 'User',
-        user_avatar: latest?.user_avatar || null,
+        user_name: profile?.name || latest?.user_name || 'User',
+        user_avatar: profile?.avatar_url || latest?.user_avatar || null,
         postCount: count || 0,
         recentPosts: recent || [],
       });

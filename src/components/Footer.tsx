@@ -7,6 +7,7 @@ const columns = [
     title: "Product",
     links: [
       { label: "Markets", to: loginPath("/chat?tab=markets") },
+      { label: "Community", to: loginPath("/community") },
       { label: "AI Signals", to: "/#signals" },
       { label: "Strategy Intelligence", to: loginPath("/chat?tab=strategy") },
       { label: "Pricing", to: "/#pricing" },
