@@ -1,4 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { resolveVerifiedUserId } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -9,8 +11,23 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const { prompt } = await req.json() as { prompt: string };
-    if (!prompt || prompt.trim().length < 5) {
+    const userClient = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+    );
+    const userId = await resolveVerifiedUserId(req.headers.get("Authorization"), async (token) => {
+      const { data, error } = await userClient.auth.getUser(token);
+      return error ? null : data.user?.id ?? null;
+    });
+    if (!userId) {
+      return new Response(JSON.stringify({ error: "Please sign in to build an alert." }), {
+        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const body = await req.json().catch(() => null);
+    const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
+    if (prompt.length < 5 || prompt.length > 2000) {
       return new Response(JSON.stringify({ error: "Prompt too short" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

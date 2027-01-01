@@ -5,6 +5,7 @@
 // @ts-ignore
 import ccxt from "npm:ccxt@4.4.34";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { resolveVerifiedUserId } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -96,16 +97,11 @@ Deno.serve(async (req) => {
     const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
     const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
-
-    const body = await req.json().catch(() => ({}));
-    let userId: string | null = body?.userId || null;
-
-    const authHeader = req.headers.get("Authorization");
-    if (!userId && authHeader?.startsWith("Bearer ")) {
-      const userClient = createClient(SUPABASE_URL, ANON_KEY);
-      const { data } = await userClient.auth.getUser(authHeader.replace("Bearer ", ""));
-      if (data?.user) userId = data.user.id;
-    }
+    const userClient = createClient(SUPABASE_URL, ANON_KEY);
+    const userId = await resolveVerifiedUserId(req.headers.get("Authorization"), async (token) => {
+      const { data, error } = await userClient.auth.getUser(token);
+      return error ? null : data.user?.id ?? null;
+    });
     if (!userId) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },

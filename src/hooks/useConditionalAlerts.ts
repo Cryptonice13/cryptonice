@@ -3,7 +3,6 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useAccount } from 'wagmi';
 import { useToast } from '@/hooks/use-toast';
-import { checkAndDeductCredits } from '@/lib/credits';
 
 export interface ConditionRule {
   asset_id: string;
@@ -26,8 +25,6 @@ export interface ConditionalAlert {
   last_evaluated_at?: string;
   created_at: string;
 }
-
-const PARSE_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/parse-conditional-alert`;
 
 export function useConditionalAlerts() {
   const { user } = useAuth();
@@ -54,19 +51,17 @@ export function useConditionalAlerts() {
   useEffect(() => { load(); }, [load]);
 
   const parsePrompt = useCallback(async (prompt: string) => {
+    if (!user?.id) {
+      toast({ title: 'Sign in required', description: 'Sign in to build a conditional alert.', variant: 'destructive' });
+      return null;
+    }
     setIsParsing(true);
     try {
-      const r = await fetch(PARSE_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-        },
-        body: JSON.stringify({ prompt }),
+      const { data, error } = await supabase.functions.invoke('parse-conditional-alert', {
+        body: { prompt: prompt.trim() },
       });
-      const data = await r.json();
-      if (!r.ok) {
-        toast({ title: 'Parse failed', description: data.error, variant: 'destructive' });
+      if (error || data?.error) {
+        toast({ title: 'Parse failed', description: data?.error || 'Please try again.', variant: 'destructive' });
         return null;
       }
       return data.parsed as { name: string; logic: 'AND' | 'OR'; conditions: ConditionRule[] };
@@ -76,42 +71,42 @@ export function useConditionalAlerts() {
     } finally {
       setIsParsing(false);
     }
-  }, [toast]);
+  }, [user?.id, toast]);
 
   const createAlert = useCallback(async (
     parsed: { name: string; logic: 'AND' | 'OR'; conditions: ConditionRule[] },
     naturalLanguage: string
   ) => {
-    if (!user?.id && !address) {
+    if (!user?.id) {
       toast({ title: 'Sign in required', variant: 'destructive' });
       return null;
     }
-    const credit = await checkAndDeductCredits(2, 'AI Conditional Alert', { userId: user?.id, walletAddress: address });
-    if (!credit.success) {
-      toast({ title: 'Insufficient credits', description: '2 credits required.', variant: 'destructive' });
+    const { data, error } = await supabase.functions.invoke('create-conditional-alert', {
+      body: {
+        name: parsed.name,
+        naturalLanguage,
+        conditions: parsed.conditions,
+        logic: parsed.logic,
+      },
+    });
+    if (error) {
+      const detail = String(error.message || '').toLowerCase();
+      toast({
+        title: detail.includes('402') || detail.includes('insufficient') ? 'Insufficient credits' : 'Failed to create',
+        description: detail.includes('402') || detail.includes('insufficient') ? '2 credits required.' : 'Please try again.',
+        variant: 'destructive',
+      });
       return null;
     }
-
-    const row: any = {
-      name: parsed.name,
-      natural_language: naturalLanguage,
-      conditions: parsed.conditions,
-      logic: parsed.logic,
-      assets_involved: [...new Set(parsed.conditions.map(c => c.asset_id))],
-      status: 'active',
-    };
-    if (user?.id) row.user_id = user.id;
-    else if (address) row.wallet_address = address;
-
-    const { data, error } = await (supabase.from('conditional_alerts' as any) as any).insert(row).select().single();
-    if (error) {
-      toast({ title: 'Failed to create', description: error.message, variant: 'destructive' });
+    if (data?.error) {
+      toast({ title: 'Failed to create', description: data.error, variant: 'destructive' });
       return null;
     }
     toast({ title: 'Conditional alert created', description: 'Will evaluate every 5 minutes.' });
     await load();
-    return data as any;
-  }, [user?.id, address, toast, load]);
+    window.dispatchEvent(new CustomEvent('credits-updated'));
+    return data.alert as ConditionalAlert;
+  }, [user?.id, toast, load]);
 
   const togglePause = useCallback(async (id: string, currentStatus: string) => {
     const newStatus = currentStatus === 'active' ? 'paused' : 'active';
