@@ -1,0 +1,1 @@
+DROP FUNCTION IF EXISTS public.create_conditional_alert(text, text, jsonb, text);

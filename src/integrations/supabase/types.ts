@@ -1821,15 +1821,6 @@ export type Database = {
         Args: { _user_id: string; _wallet: string }
         Returns: number
       }
-      create_conditional_alert: {
-        Args: {
-          _conditions: Json
-          _logic: string
-          _name: string
-          _natural_language: string
-        }
-        Returns: Json
-      }
       create_prediction_market: {
         Args: {
           _asset_symbol: string
